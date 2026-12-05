@@ -114,3 +114,28 @@ test("disabled or native-provider weather stays byte-identical", async t => {
     globalThis.$argument.Weather.Provider = "WeatherKit";
     assert.deepEqual((await response()).body, source);
 });
+
+test("WK2-shaped provider fields normalize cleanly for WK3 FlatBuffer encoding", async t => {
+    t.mock.method(ColorfulClouds.prototype, "CurrentWeather", async () => ({ metadata, temperature: 26.5, conditionCode: "PARTLY_CLOUDY", windDirection: 135.4 }));
+    t.mock.method(ColorfulClouds.prototype, "Daily", async () => ({
+        metadata,
+        days: [{ forecastStart: original.forecastDaily.days[0].forecastStart, temperatureMax: 28.5, conditionCode: "PARTLY_CLOUDY", daytimeForecast: { cloudCover: 30, conditionCode: "PARTLY_CLOUDY", windDirection: 135.4 }, overnightForecast: { conditionCode: "CLEAR" } }],
+    }));
+    t.mock.method(ColorfulClouds.prototype, "ForecastHourly", async () => ({
+        metadata,
+        hours: [{ forecastStart: original.forecastHourly.hours[0].forecastStart, temperature: 25.5, conditionCode: "PARTLY_CLOUDY", precipitationAmount: 0.42, windDirection: 135.4 }],
+    }));
+    const output = (await response()).body;
+    const body = WK3.Codec.decode("Weather", WK3.Weather.getRootAsWeather(new ByteBuffer(output)));
+    assert.deepEqual(body.currentWeather.conditionCode, ["PARTLY_CLOUDY"]);
+    assert.equal(body.currentWeather.windDirection, 135);
+    assert.deepEqual(body.forecastDaily.days[0].conditionCode, ["PARTLY_CLOUDY"]);
+    assert.deepEqual(body.forecastDaily.days[0].daytimeForecast.conditionCode, ["PARTLY_CLOUDY"]);
+    assert.equal(body.forecastDaily.days[0].daytimeForecast.windDirection, 135);
+    assert.deepEqual(body.forecastDaily.days[0].overnightForecast.conditionCode, ["CLEAR"]);
+    assert.deepEqual(body.forecastHourly.hours[0].conditionCode, ["PARTLY_CLOUDY"]);
+    assert.equal(body.forecastHourly.hours[0].windDirection, 135);
+    assert.ok(Math.abs(body.forecastHourly.hours[0].precipitationAmount.expected - 0.42) < 1e-5);
+    assert.ok(Math.abs(body.forecastHourly.hours[0].precipitationAmount.minimum - 0.42) < 1e-5);
+    assert.ok(Math.abs(body.forecastHourly.hours[0].precipitationAmount.maximum - 0.42) < 1e-5);
+});

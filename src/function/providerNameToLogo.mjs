@@ -12,6 +12,7 @@ import { Console } from "@nsnanocat/util";
  */
 export default function providerNameToLogo(providerName, version = "v2") {
     Console.info("☑️ providerNameToLogo", `providerName: ${providerName}`, `version: ${version}`);
+    const assetVersion = version === "v3" ? "v2" : version;
     const normalizedProviderName = providerName?.split("\n")?.[0]?.trim();
     if (!normalizedProviderName || ["apple", "apple weather", "weatherkit"].includes(normalizedProviderName.toLowerCase())) {
         Console.info("✅ providerNameToLogo");
@@ -21,32 +22,32 @@ export default function providerNameToLogo(providerName, version = "v2") {
     switch (normalizedProviderName) {
         case "WAQI":
         case "World Air Quality Index Project":
-            switch (version) {
+            switch (assetVersion) {
                 case "v1":
                     providerLogo = "https://waqi.info/images/logo.png";
                     break;
                 case "v2":
-                    providerLogo = `https://raw.githubusercontent.com/NSRingo/WeatherKit/main/images/icon/${version}/WAQI.png`;
+                    providerLogo = `https://raw.githubusercontent.com/NSRingo/WeatherKit/main/images/icon/${assetVersion}/WAQI.png`;
                     break;
             }
             break;
         case "ColofulClouds":
         case "彩云天气":
-            providerLogo = `https://raw.githubusercontent.com/NSRingo/WeatherKit/main/images/icon/${version}/ColorfulClouds.png`;
+            providerLogo = `https://raw.githubusercontent.com/NSRingo/WeatherKit/main/images/icon/${assetVersion}/ColorfulClouds.png`;
             break;
         case "气象在线":
         case "WeatherOL":
-            providerLogo = `https://raw.githubusercontent.com/NSRingo/WeatherKit/main/images/icon/${version}/WeatherOL.png`;
+            providerLogo = `https://raw.githubusercontent.com/NSRingo/WeatherKit/main/images/icon/${assetVersion}/WeatherOL.png`;
             break;
         case "QWeather":
         case "和风天气":
-            providerLogo = `https://weatherkit.apple.com/assets/${version}/QWeather.png`;
+            providerLogo = `https://weatherkit.apple.com/assets/${assetVersion}/QWeather.png`;
             break;
         case "The Weather Channel":
-            providerLogo = `https://weatherkit.apple.com/assets/${version}/TWC.png`;
+            providerLogo = `https://weatherkit.apple.com/assets/${assetVersion}/TWC.png`;
             break;
         case "BreezoMeter":
-            providerLogo = `https://weatherkit.apple.com/assets/${version}/BreezoMeter.png`;
+            providerLogo = `https://weatherkit.apple.com/assets/${assetVersion}/BreezoMeter.png`;
             break;
         default:
             break;
