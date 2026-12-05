@@ -173,10 +173,41 @@ export default class Weather {
         }
     }
 
-    static ConvertWeatherCodeField(skycon) {
+    /**
+     * 按目标协议生成天气代码字段；未知提供方值继续省略，避免覆盖 Apple 原值。
+     * Generate the condition field for the target protocol; unknown provider values remain absent.
+     * @param {string} skycon - 提供方天气代码 / Provider weather code.
+     * @param {"v2"|"v3"} [version="v2"] - 目标协议版本 / Target protocol version.
+     * @returns {{ conditionCode?: string | string[] }} 标量或枚举向量字段 / Scalar or enum-vector field.
+     */
+    static ConvertWeatherCodeField(skycon, version = "v2") {
         const conditionCode = Weather.ConvertWeatherCode(skycon);
-        // 未知 provider 值必须省略；写入 null 会覆盖 Apple 原值并被 FlatBuffer 编成 CLEAR。
-        return conditionCode == null ? {} : { conditionCode };
+        if (conditionCode == null) return {};
+        switch (version) {
+            case "v3":
+                return { conditionCode: [conditionCode] };
+            case "v2":
+            default:
+                return { conditionCode };
+        }
+    }
+
+    /**
+     * 按目标协议生成降水量：v2 标量，v3 PrecipitationRange。
+     * Generate precipitation amount for the target protocol: scalar for v2 and PrecipitationRange for v3.
+     * @param {number} precipitationAmount - 降水量 / Precipitation amount.
+     * @param {"v2"|"v3"} [version="v2"] - 目标协议版本 / Target protocol version.
+     * @returns {number | { expected: number, minimum: number, maximum: number }} 目标协议降水量 / Target-protocol precipitation amount.
+     */
+    static ConvertPrecipitationAmount(precipitationAmount, version = "v2") {
+        switch (version) {
+            case "v3":
+                if (!Number.isFinite(precipitationAmount)) return precipitationAmount;
+                return { expected: precipitationAmount, minimum: precipitationAmount, maximum: precipitationAmount };
+            case "v2":
+            default:
+                return precipitationAmount;
+        }
     }
 
     static ConvertMoonPhase(moonPhase) {
