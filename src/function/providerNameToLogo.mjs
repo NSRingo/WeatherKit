@@ -26,6 +26,7 @@ export default function providerNameToLogo(providerName, version = "v2") {
                     providerLogo = "https://waqi.info/images/logo.png";
                     break;
                 case "v2":
+                case "v3":
                     providerLogo = `https://raw.githubusercontent.com/NSRingo/WeatherKit/main/images/icon/${version}/WAQI.png`;
                     break;
             }

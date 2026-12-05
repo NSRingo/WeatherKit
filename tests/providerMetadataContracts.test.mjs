@@ -49,6 +49,8 @@ test("providerNameToLogo owns empty, Apple, and default-version handling", () =>
     assert.equal(providerNameToLogo("Apple Weather"), undefined);
     assert.equal(providerNameToLogo("WeatherKit"), undefined);
     assert.equal(providerNameToLogo("QWeather"), "https://weatherkit.apple.com/assets/v2/QWeather.png");
+    assert.equal(providerNameToLogo("WAQI", "v2"), "https://raw.githubusercontent.com/NSRingo/WeatherKit/main/images/icon/v2/WAQI.png");
+    assert.equal(providerNameToLogo("WAQI", "v3"), "https://raw.githubusercontent.com/NSRingo/WeatherKit/main/images/icon/v3/WAQI.png");
 });
 
 test("ColorfulClouds maps the API latitude-longitude response order in every weather product", async () => {
