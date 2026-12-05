@@ -652,7 +652,7 @@ export default class QWeather {
                             sourceType: "STATION",
                         },
                         cloudCover: Number.parseInt(body?.now?.cloud, 10),
-                        ...Weather.ConvertWeatherCodeField(body?.now?.text),
+                        ...Weather.ConvertWeatherCodeField(body?.now?.text, this.version),
                         humidity: Number.parseInt(body?.now?.humidity, 10),
                         perceivedPrecipitationIntensity: Number.parseFloat(body?.now?.precip),
                         pressure: Number.parseFloat(body?.now?.pressure),
@@ -889,12 +889,12 @@ export default class QWeather {
                                 // cloudCoverHighAltPct: 0, // Not given
                                 // cloudCoverLowAltPct: 0, // Not given
                                 // cloudCoverMidAltPct: 0, // Not given
-                                ...Weather.ConvertWeatherCodeField(hourly?.text),
+                                ...Weather.ConvertWeatherCodeField(hourly?.text, this.version),
                                 // daylight: false, // Not given
                                 forecastStart: (new Date(hourly?.fxTime).getTime() / 1000) | 0,
                                 humidity: Number.parseInt(hourly?.humidity, 10),
                                 // perceivedPrecipitationIntensity: "", // Not given
-                                precipitationAmount: Number.parseFloat(hourly?.precip),
+                                precipitationAmount: Weather.ConvertPrecipitationAmount(Number.parseFloat(hourly?.precip), this.version),
                                 precipitationChance: Number.parseInt(hourly?.pop, 10),
                                 precipitationIntensity: Number.parseInt(hourly?.precip, 10),
                                 // precipitationType: "", // Not given
@@ -1010,7 +1010,7 @@ export default class QWeather {
                                     // cloudCoverHighAltPct: 0, // Not given
                                     // cloudCoverLowAltPct: 0, // Not given
                                     // cloudCoverMidAltPct: 0, // Not given
-                                    ...Weather.ConvertWeatherCodeField(daily?.textDay),
+                                    ...Weather.ConvertWeatherCodeField(daily?.textDay, this.version),
                                     // humidity 用一整天的数据代替
                                     // humidityMax: daily?.humidity, // Not Accurate
                                     // humidityMin: daily?.humidity, // Not Accurate
@@ -1036,7 +1036,7 @@ export default class QWeather {
                                     // cloudCoverHighAltPct: 0, // Not given
                                     // cloudCoverLowAltPct: 0, // Not given
                                     // cloudCoverMidAltPct: 0, // Not given
-                                    ...Weather.ConvertWeatherCodeField(daily?.textNight),
+                                    ...Weather.ConvertWeatherCodeField(daily?.textNight, this.version),
                                     // humidity 用一整天的数据代替
                                     // humidityMax: daily?.humidity, // Not Accurate
                                     // humidityMin: daily?.humidity, // Not Accurate

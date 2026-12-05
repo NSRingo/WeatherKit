@@ -59,6 +59,8 @@ beforeEach(() => {
     globalThis.$request = request();
     globalThis.$argument = { LogLevel: "OFF", Storage: "Argument", DataSets: "currentWeather,forecastDaily,forecastHourly", Weather: { Replace: "CN", Provider: "ColorfulClouds" } };
 });
+// Response 隔离测试使用已生成的 WK3 产品；真实提供方字段生成与 Codec 往返由 providerMetadataContracts 覆盖。
+// Response isolation uses ready-made WK3 products; provider field generation and codec round-trips live in providerMetadataContracts.
 function mockWeather(t) {
     t.mock.method(ColorfulClouds.prototype, "CurrentWeather", async () => ({ metadata, temperature: 27.125, conditionCode: ["RAIN"] }));
     t.mock.method(ColorfulClouds.prototype, "Daily", async () => ({ metadata, days: [{ forecastStart: original.forecastDaily.days[0].forecastStart, temperatureMax: 31.25, conditionCode: ["SNOW"], daytimeForecast: { cloudCover: 80 } }] }));

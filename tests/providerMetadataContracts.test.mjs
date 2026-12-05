@@ -16,7 +16,8 @@ globalThis.$httpClient = {
             else if (request.url.includes("/minutely")) body = colorfulMinutely;
             else if (request.url.includes("/hourly")) body = colorfulHourly;
             else if (request.url.includes("/daily")) body = colorfulDaily;
-        } else if (request.url.includes("/v7/minutely/5m")) body = qWeatherMinutely;
+        } else if (request.url.includes("/v7/weather/now")) body = qWeatherNow;
+        else if (request.url.includes("/v7/minutely/5m")) body = qWeatherMinutely;
         else if (request.url.includes("/v7/weather/24h")) body = qWeatherHourly;
         else if (request.url.includes("/v7/weather/10d")) body = qWeatherDaily;
 
@@ -128,6 +129,48 @@ test("QWeather serializes provider updateTime as reportedTime in every forecast 
     assert.equal(roundTrip("forecastNextHour", nextHour).metadata.reportedTime, expectedMinutely);
 });
 
+test("QWeather generates target-version weather fields before WK3 encoding", async () => {
+    const v2 = new QWeather(parameters, "token");
+    const v3 = new QWeather({ ...parameters, version: "v3" }, "token");
+    const currentV2 = await v2.WeatherNow();
+    const currentV3 = await v3.WeatherNow();
+    assert.equal(currentV2.conditionCode, "RAIN");
+    assert.deepEqual(currentV3.conditionCode, ["RAIN"]);
+    assert.equal(currentV3.windDirection, 180);
+
+    const dailyV2 = await v2.Daily(10);
+    const dailyV3 = await v3.Daily(10);
+    assert.equal(dailyV2.days[0].daytimeForecast.conditionCode, "RAIN");
+    assert.equal(dailyV2.days[0].overnightForecast.conditionCode, "CLOUDY");
+    assert.deepEqual(dailyV3.days[0].daytimeForecast.conditionCode, ["RAIN"]);
+    assert.deepEqual(dailyV3.days[0].overnightForecast.conditionCode, ["CLOUDY"]);
+
+    const hourlyV2 = await v2.Hourly(24);
+    const hourlyV3 = await v3.Hourly(24);
+    assert.equal(hourlyV2.hours[0].conditionCode, "RAIN");
+    assert.deepEqual(hourlyV3.hours[0].conditionCode, ["RAIN"]);
+    assert.equal(hourlyV2.hours[0].precipitationAmount, 1);
+    assert.deepEqual(hourlyV3.hours[0].precipitationAmount, { expected: 1, minimum: 1, maximum: 1 });
+
+    assert.deepEqual(roundTripWK3("CurrentWeatherData", currentV3).conditionCode, ["RAIN"]);
+    const dailyRoundTrip = roundTripWK3("DailyForecastData", dailyV3).days[0];
+    assert.deepEqual(dailyRoundTrip.daytimeForecast.conditionCode, ["RAIN"]);
+    assert.deepEqual(dailyRoundTrip.overnightForecast.conditionCode, ["CLOUDY"]);
+    assert.deepEqual(roundTripWK3("HourlyForecastData", hourlyV3).hours[0].precipitationAmount, { expected: 1, minimum: 1, maximum: 1 });
+
+    const originalAmount = qWeatherHourly.hourly[0].precip;
+    try {
+        qWeatherHourly.hourly[0].precip = "0";
+        const zeroV2 = await v2.Hourly(24);
+        const zeroV3 = await v3.Hourly(24);
+        assert.equal(zeroV2.hours[0].precipitationAmount, 0);
+        assert.deepEqual(zeroV3.hours[0].precipitationAmount, { expected: 0, minimum: 0, maximum: 0 });
+        assert.deepEqual(roundTripWK3("HourlyForecastData", zeroV3).hours[0].precipitationAmount, { expected: 0, minimum: 0, maximum: 0 });
+    } finally {
+        qWeatherHourly.hourly[0].precip = originalAmount;
+    }
+});
+
 function roundTrip(dataSet, data) {
     const rawBody = WeatherKit2.encode(undefined, { [dataSet]: data });
     return WeatherKit2.decode(new ByteBuffer(rawBody), [dataSet])[dataSet];
@@ -221,6 +264,25 @@ const colorfulMinutely = {
     },
     server_time: serverTime,
     status: "ok",
+};
+
+const qWeatherNow = {
+    code: "200",
+    fxLink: "https://www.qweather.com/",
+    now: {
+        cloud: "50",
+        dew: "24",
+        feelsLike: "28",
+        humidity: "80",
+        precip: "1.0",
+        pressure: "1000",
+        pubTime: "2026-07-16T08:00:00+08:00",
+        temp: "26",
+        text: "中雨",
+        vis: "10",
+        wind360: "180",
+        windSpeed: "3",
+    },
 };
 
 const qWeatherHourly = {
