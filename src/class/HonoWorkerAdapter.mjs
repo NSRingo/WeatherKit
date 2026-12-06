@@ -56,7 +56,9 @@ export default class HonoWorkerAdapter {
         switch (true) {
             case url.hostname.startsWith("weatherkit."):
             case url.hostname.startsWith("dev.weatherkit."): {
+                url.protocol = "https:";
                 url.hostname = "weatherkit.apple.com";
+                url.port = "";
                 switch (true) {
                     case url.pathname.startsWith("/weatherkit.apple.com/"):
                         url.pathname = url.pathname.replace("/weatherkit.apple.com", "");
@@ -64,14 +66,12 @@ export default class HonoWorkerAdapter {
                 }
                 break;
             }
-            default:
-            case url.hostname.endsWith(".pages.dev"):
-            case url.hostname.endsWith(".workers.dev"): {
+            default: {
                 const [host, ...path] = `${restPath}`.split("/");
                 if (!host) break;
                 url.protocol = "https:";
                 url.hostname = host;
-                url.port = "443";
+                url.port = "";
                 url.pathname = `/${path.join("/")}`;
                 break;
             }

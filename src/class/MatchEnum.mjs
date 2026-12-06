@@ -15,9 +15,9 @@ import { WK2, WK3 } from "@nsringo/weatherkit";
 export default class MatchEnum {
     constructor(proto, version) {
         this.Name = "MatchEnum";
-        this.Version = "0.0.4";
+        this.Version = "0.0.5";
         Console.log(`🟧 ${this.Name} v${this.Version}`);
-        this.request = $request;
+        this.request = globalThis.$request;
         this.json = {};
         this.proto = proto;
         switch (version) {
