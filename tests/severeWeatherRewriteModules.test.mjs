@@ -139,6 +139,7 @@ test("Rewrite templates stay aligned with fixed Rewrite modules", async () => {
         assert.doesNotMatch(content, /www\.qweather\.com/);
         assert.doesNotMatch(content, /party=qweather/);
         assert.match(content, /weatherkit\.apple\.com/);
+        for (const route of [String.raw`api\/v1\/airQualityScale\/`, String.raw`api\/v3\/weather\/`]) assert.ok(content.includes(route), `${filename}: ${route}`);
         assert.doesNotMatch(content, /weatherkit\.nanocat\.cloud/);
     }
 
