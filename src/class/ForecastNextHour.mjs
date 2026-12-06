@@ -42,6 +42,8 @@ export default class ForecastNextHour {
             snow: "SNOW",
             雪: "SNOW",
             冰雹: "HAIL",
+            降水: "RAIN",
+            precipitation: "RAIN",
         },
         Precipitation: {
             Level: {
@@ -92,7 +94,8 @@ export default class ForecastNextHour {
     // 根据描述文本猜测降水类型
     static PrecipitationType(sentence) {
         Console.info("☑️ PrecipitationType", `sentence: ${sentence}`);
-        const precipitationType = Object.entries(ForecastNextHour.#Configs.PrecipitationType).find(([key]) => sentence.includes(key))?.[1] ?? "CLEAR";
+        const normalizedSentence = String(sentence ?? "").toLowerCase();
+        const precipitationType = Object.entries(ForecastNextHour.#Configs.PrecipitationType).find(([key]) => normalizedSentence.includes(key))?.[1] ?? "CLEAR";
         Console.info(`✅ PrecipitationType: ${precipitationType}`);
         return precipitationType;
     }
@@ -100,6 +103,8 @@ export default class ForecastNextHour {
     static Minute(minutes = [], description = "", units = "mmph") {
         Console.info("☑️ Minute");
         const precipitationType = ForecastNextHour.PrecipitationType(description);
+        // 有实际降水强度时，未识别/晴朗文案回退为 RAIN，避免输出 CLEAR 或非法的 POSSIBLE_CLEAR。
+        const activePrecipitationType = precipitationType === "CLEAR" ? "RAIN" : precipitationType;
         // refer: https://docs.caiyunapp.com/weather-api/v2/v2.6/tables/precip.html
 
         minutes = minutes.map((minute, i) => {
@@ -109,7 +114,7 @@ export default class ForecastNextHour {
             // 然后根据perceivedPrecipitationIntensity和precipitationChance来猜测生成condition和summaryCondition
             if (minute.perceivedPrecipitationIntensity > 2) {
                 // 大雨，强烈感知
-                switch (precipitationType) {
+                switch (activePrecipitationType) {
                     case "RAIN":
                         minute.condition = "HEAVY_RAIN";
                         break;
@@ -117,15 +122,15 @@ export default class ForecastNextHour {
                         minute.condition = "HEAVY_SNOW";
                         break;
                     default:
-                        minute.condition = precipitationType;
+                        minute.condition = activePrecipitationType;
                         break;
                 }
 
-                minute.summaryCondition = precipitationType;
+                minute.summaryCondition = activePrecipitationType;
                 minute.clear = false;
             } else if (minute.perceivedPrecipitationIntensity > 1) {
                 // 中雨，明显感知
-                switch (precipitationType) {
+                switch (activePrecipitationType) {
                     case "RAIN":
                         minute.condition = "RAIN";
                         break;
@@ -133,15 +138,15 @@ export default class ForecastNextHour {
                         minute.condition = "SNOW";
                         break;
                     default:
-                        minute.condition = precipitationType;
+                        minute.condition = activePrecipitationType;
                         break;
                 }
-                minute.summaryCondition = precipitationType;
+                minute.summaryCondition = activePrecipitationType;
                 minute.clear = false;
             } else if (minute.perceivedPrecipitationIntensity > 0.1) {
                 // ❓ perceivedPrecipitationIntensity 小于 0.1, 苹果天气显示为无降水
                 // 小雨，可以感知到
-                switch (precipitationType) {
+                switch (activePrecipitationType) {
                     case "RAIN":
                         minute.condition = "DRIZZLE";
                         break;
@@ -149,14 +154,14 @@ export default class ForecastNextHour {
                         minute.condition = "FLURRIES";
                         break;
                     default:
-                        minute.condition = precipitationType;
+                        minute.condition = activePrecipitationType;
                         break;
                 }
-                minute.summaryCondition = precipitationType;
+                minute.summaryCondition = activePrecipitationType;
                 minute.clear = false;
             } else if (minute.perceivedPrecipitationIntensity > 0) {
                 // 可能降水
-                switch (precipitationType) {
+                switch (activePrecipitationType) {
                     case "RAIN":
                         minute.condition = "POSSIBLE_DRIZZLE";
                         break;
@@ -164,10 +169,10 @@ export default class ForecastNextHour {
                         minute.condition = "POSSIBLE_FLURRIES";
                         break;
                     default:
-                        minute.condition = `POSSIBLE_${precipitationType}`;
+                        minute.condition = `POSSIBLE_${activePrecipitationType}`;
                         break;
                 }
-                minute.summaryCondition = precipitationType;
+                minute.summaryCondition = activePrecipitationType;
                 minute.clear = false;
             } else {
                 minute.condition = "CLEAR";

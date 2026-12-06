@@ -255,6 +255,38 @@ test("Condition preserves empty output for missing or unsupported non-alternatin
     assert.deepEqual(ForecastNextHour.Condition(makeSummaries("RRC")), []);
 });
 
+test("PrecipitationType and Minute handle generic precipitation descriptions without emitting CLEAR for active rain", () => {
+    assert.equal(ForecastNextHour.PrecipitationType("未来2小时有降水"), "RAIN");
+    assert.equal(ForecastNextHour.PrecipitationType("Light Rain"), "RAIN");
+
+    for (const description of ["未来2小时有降水", ""]) {
+        const minutes = Array.from({ length: 71 }, (_, index) => ({
+            precipitationChance: 30,
+            precipitationIntensity: 0.4849,
+            startTime: BASE_TIME + index * 60,
+        }));
+        const normalized = ForecastNextHour.Minute(minutes, description);
+        const summaries = ForecastNextHour.Summary(normalized, "v3");
+        const conditions = ForecastNextHour.Condition(summaries);
+
+        assert.deepEqual(summaries[0].condition, ["RAIN"]);
+        assert.equal(summaries[0].clear, false);
+        assert.equal(conditions.length, 1);
+        assert.equal(conditions[0].forecastToken, "CONSTANT");
+        assert.equal(conditions[0].beginCondition, "DRIZZLE");
+        assert.equal(conditions[0].endCondition, "DRIZZLE");
+    }
+
+    const dryMinutes = Array.from({ length: 71 }, (_, index) => ({
+        precipitationChance: 0,
+        precipitationIntensity: 0,
+        startTime: BASE_TIME + index * 60,
+    }));
+    const drySummaries = ForecastNextHour.Summary(ForecastNextHour.Minute(dryMinutes, ""), "v3");
+    assert.deepEqual(drySummaries[0].condition, ["CLEAR"]);
+    assert.equal(drySummaries[0].clear, true);
+});
+
 function makeSummaries(pattern) {
     return [...pattern].map((symbol, index) => ({
         clear: symbol === "C",
