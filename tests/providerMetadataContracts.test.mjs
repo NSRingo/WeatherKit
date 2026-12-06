@@ -173,6 +173,26 @@ test("QWeather generates target-version weather fields before WK3 encoding", asy
     }
 });
 
+test("ColorfulClouds.Minutely normalizes both 0..1 and 0..100 probability arrays for WK3 byte range", async () => {
+    const providerV3 = new ColorfulClouds({ ...parameters, version: "v3" }, "token");
+    const fracMinutely = await providerV3.Minutely();
+    assert.equal(fracMinutely.minutes[0].precipitationChance, 80);
+
+    const originalProbabilities = colorfulMinutely.result.minutely.probability;
+    const originalDescription = colorfulMinutely.result.minutely.description;
+    try {
+        colorfulMinutely.result.minutely.probability = [30, 30, 30, 10];
+        colorfulMinutely.result.minutely.description = "未来2小时有降水";
+        const pctMinutely = await providerV3.Minutely();
+        assert.equal(pctMinutely.minutes[0].precipitationChance, 30);
+        assert.deepEqual(pctMinutely.summary[0].condition, ["RAIN"]);
+        assert.equal(roundTripWK3("NextHourForecastData", pctMinutely).minutes[0].precipitationChance, 30);
+    } finally {
+        colorfulMinutely.result.minutely.probability = originalProbabilities;
+        colorfulMinutely.result.minutely.description = originalDescription;
+    }
+});
+
 function roundTrip(dataSet, data) {
     const rawBody = WeatherKit2.encode(undefined, { [dataSet]: data });
     return WeatherKit2.decode(new ByteBuffer(rawBody), [dataSet])[dataSet];

@@ -289,7 +289,9 @@ export default class ColorfulClouds {
                                 temporarilyUnavailable: false,
                                 sourceType: "MODELED",
                             };
-                            body.result.minutely.probability = body.result.minutely.probability.map(probability => Math.round(probability * 100));
+                            const probabilities = Array.isArray(body?.result?.minutely?.probability) ? body.result.minutely.probability : [];
+                            const probabilityScale = probabilities.some(probability => probability > 1) ? 1 : 100;
+                            body.result.minutely.probability = probabilities.map(probability => Math.min(100, Math.max(0, Math.round(probability * probabilityScale))));
                             let minuteStemp = new Date(body?.server_time * 1000).setSeconds(0, 0);
                             minuteStemp = minuteStemp.valueOf() / 1000 - 60;
                             forecastNextHour = {
