@@ -66,7 +66,10 @@ export default class HonoWorkerAdapter {
                 }
                 break;
             }
-            default: {
+            default:
+            case url.hostname.endsWith(".pages.dev"):
+            case url.hostname.endsWith(".workers.dev"):
+            case url.hostname.endsWith(".vercel.app"): {
                 const [host, ...path] = `${restPath}`.split("/");
                 if (!host) break;
                 url.protocol = "https:";
