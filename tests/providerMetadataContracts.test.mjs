@@ -26,10 +26,11 @@ globalThis.$httpClient = {
     },
 };
 
-const [{ default: ColorfulClouds }, { default: QWeather }, { default: WeatherKit2 }, { default: providerNameToLogo }, { Console }] = await Promise.all([
+const [{ default: ColorfulClouds }, { default: QWeather }, { default: WeatherKit2 }, { default: parseWeatherKitURL }, { default: providerNameToLogo }, { Console }] = await Promise.all([
     import("../src/class/ColorfulClouds.mjs"),
     import("../src/class/QWeather.mjs"),
     import("../src/class/WeatherKit2.mjs"),
+    import("../src/function/parseWeatherKitURL.mjs"),
     import("../src/function/providerNameToLogo.mjs"),
     import("@nsnanocat/util"),
 ]);
@@ -129,6 +130,22 @@ test("QWeather serializes provider updateTime as reportedTime in every forecast 
     assert.equal(nextHour.metadata.reportedTime, expectedMinutely);
     assert.equal(roundTrip("forecastHourly", hourly).metadata.reportedTime, expected);
     assert.equal(roundTrip("forecastNextHour", nextHour).metadata.reportedTime, expectedMinutely);
+});
+
+test("QWeather coordinates from a WK3 weather URL survive forecast encoding", async () => {
+    const parsed = parseWeatherKitURL(new URL("https://weatherkit.apple.com/api/v3/weather/zh-Hans/-30.75/119.25?country=CN"));
+    const provider = new QWeather(parsed, "token");
+    const products = [
+        ["CurrentWeatherData", await provider.WeatherNow()],
+        ["DailyForecastData", await provider.Daily(10)],
+        ["HourlyForecastData", await provider.Hourly(24)],
+        ["NextHourForecastData", await provider.Minutely()],
+    ];
+    for (const [type, product] of products) {
+        const { metadata } = roundTripWK3(type, product);
+        assert.equal(metadata.latitude, -30.75, type);
+        assert.equal(metadata.longitude, 119.25, type);
+    }
 });
 
 test("QWeather generates target-version weather fields before WK3 encoding", async () => {
