@@ -380,6 +380,23 @@ test("WK3 returns the original bytes when nothing changed", async t => {
     assert.deepEqual((await response(bytes)).body, bytes);
 });
 
+test("WK3 preserves Apple AQ and writes next-hour rain when the AQ provider throws", async t => {
+    globalThis.$argument.DataSets = ["airQuality", "forecastNextHour"];
+    const aq = t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => {
+        throw new TypeError("invalid provider response");
+    });
+    t.mock.method(ColorfulClouds.prototype, "Minutely", async () => structuredClone(nextHourReplacement));
+    const input = buildWK3([[0, buildWK3AirQuality]]);
+    for (const handler of [Response, ResponseDev]) {
+        const output = (await response(input, handler)).body;
+        const weather = WK3.Weather.getRootAsWeather(new ByteBuffer(output));
+        assert.equal(weather.airQuality().index(), 60);
+        assert.equal(weather.airQuality().metadata().providerName(), "Synthetic");
+        assert.equal(weather.forecastNextHour().minutesLength(), 3);
+    }
+    assert.equal(aq.mock.callCount(), 2);
+});
+
 test("WK3 skips a failed AQ slot but still merges alerts", async t => {
     const aq = t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => structuredClone(replacement));
     t.mock.method(QWeather.prototype, "WeatherAlertWeb", async () => ({
