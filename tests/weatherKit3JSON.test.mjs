@@ -167,11 +167,13 @@ test("EAQI's unsupported CO sub-index does not roll back the whole AQ product", 
     assert.equal(co.index, -1, "internal sub-index sentinel passes through without special handling");
 });
 
-test("unserializable provider graphs preserve the original product", async t => {
+test("an unserializable WK3 JSON product does not discard a valid hourly forecast", async t => {
     t.mock.method(ColorfulClouds.prototype, "CurrentWeather", async () => ({ metadata: { providerName: "彩云天气" }, temperature: 27, extra: 1n }));
-    const output = JSON.parse((await Response(request("currentWeather"), response())).body);
+    t.mock.method(ColorfulClouds.prototype, "ForecastHourly", async () => ({ metadata: { providerName: "彩云天气" }, hours: [{ forecastStart: time, temperature: 29 }] }));
+    const output = JSON.parse((await Response(request("currentWeather,forecastHourly"), response())).body);
     assert.equal(output.currentWeather.temperature, 20, "BigInt fails serialization and the original product is preserved");
     assert.equal(output.currentWeather.conditionCode, "RAIN");
+    assert.equal(output.forecastHourly.hours[0].temperature, 29);
 });
 
 test("combined products serialize without an artificial size cap", async t => {
