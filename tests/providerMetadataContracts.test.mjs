@@ -69,6 +69,40 @@ test("ColorfulClouds maps the API latitude-longitude response order in every wea
     }
 });
 
+test("ColorfulClouds uses the selected AQI when the description is absent", async t => {
+    const payload = structuredClone(colorfulRealtime);
+    t.mock.method(globalThis.$httpClient, "get", (_, callback) => callback(null, { status: 200, headers: {} }, JSON.stringify(payload)));
+    const realtime = payload.result.realtime;
+    realtime.air_quality = { aqi: { usa: 0, chn: 60 }, pm25: 30, pm25_iaqi_chn: 60 };
+    const provider = new ColorfulClouds(parameters, "token");
+    const usAirQuality = await provider.CurrentAirQuality(true);
+    const cnAirQuality = await provider.CurrentAirQuality(false);
+    assert.equal(usAirQuality.index, 0);
+    assert.equal(usAirQuality.pollutants[0].amount, 30);
+    assert.equal(usAirQuality.primaryPollutant, "NOT_AVAILABLE");
+    assert.equal(cnAirQuality.index, 60);
+    assert.equal(cnAirQuality.primaryPollutant, "PM2_5");
+
+    // 无可用数据或彩云明确返回空描述时，沿用暂不可用的处理。
+    for (const airQuality of [undefined, {}, { aqi: { chn: 60 } }, { description: { usa: "" }, aqi: { usa: 0 } }]) {
+        realtime.air_quality = airQuality;
+        const result = await new ColorfulClouds(parameters, "token").CurrentAirQuality(true);
+        assert.equal(result.metadata.temporarilyUnavailable, true);
+    }
+});
+
+test("ColorfulClouds keeps pollutant concentrations without a US AQI", async t => {
+    const payload = structuredClone(colorfulRealtime);
+    t.mock.method(globalThis.$httpClient, "get", (_, callback) => callback(null, { status: 200, headers: {} }, JSON.stringify(payload)));
+    for (const aqi of [{ chn: 60 }, undefined]) {
+        payload.result.realtime.air_quality = { description: { usa: "Moderate" }, aqi, pm25: 30, pm25_iaqi_chn: 60 };
+        const airQuality = await new ColorfulClouds(parameters, "token").CurrentAirQuality();
+        assert.equal(airQuality.metadata.temporarilyUnavailable, false);
+        assert.equal(airQuality.pollutants[0].pollutantType, "PM2_5");
+        assert.equal(airQuality.pollutants[0].amount, 30);
+    }
+});
+
 test("ColorfulClouds generates target-version weather fields before WK3 encoding", async () => {
     const v2 = new ColorfulClouds(parameters, "token");
     const v3 = new ColorfulClouds({ ...parameters, version: "v3" }, "token");

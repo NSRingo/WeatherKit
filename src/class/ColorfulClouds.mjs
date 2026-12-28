@@ -696,14 +696,14 @@ export default class ColorfulClouds {
         // 拉取实时数据（内部已带缓存）。
         const realtime = await this.#RealTime();
 
-        // realtime 主体缺失，视为不可用。
-        if (!realtime.result) {
-            Console.error("CurrentAirQuality", "无法获取realtime数据");
+        // 实时空气质量数据缺失，视为不可用。
+        if (!realtime.result?.realtime?.air_quality) {
+            Console.error("CurrentAirQuality", "无法获取实时空气质量数据");
             return failedAirQuality;
         }
 
-        // 彩云在不支持位置时 usa 描述为空字符串。
-        if (realtime.result.realtime.air_quality.description.usa === "") {
+        // 彩云以空字符串表示不支持的位置，缺少描述时仍可使用空气质量数据。
+        if (realtime.result.realtime.air_quality.description?.usa === "") {
             Console.error("CurrentAirQuality", `不支持的位置`);
             return failedAirQuality;
         }
@@ -714,6 +714,11 @@ export default class ColorfulClouds {
             pollutants: this.#CreatePollutants(realtime.result.realtime.air_quality, useUsa ? undefined : "HJ6332012"),
             previousDayComparison: AirQuality.Config.CompareCategoryIndexes.UNKNOWN,
         };
+
+        // 缺少所选标准的 AQI 时，保留污染物浓度供其他算法计算指数。
+        if (realtime.result.realtime.air_quality.aqi?.[useUsa ? "usa" : "chn"] == null) {
+            return particularAirQuality.pollutants.length ? particularAirQuality : failedAirQuality;
+        }
 
         // US 口径：直接使用 usa AQI，并按 EPA_NowCast 分类。
         if (useUsa) {
