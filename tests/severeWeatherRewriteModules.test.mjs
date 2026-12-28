@@ -152,6 +152,8 @@ test("Rewrite templates stay aligned with fixed Rewrite modules", async () => {
     assert.ok(shadowrocket.includes("#!arguments = endpoint:weatherkit.pages.dev"));
     assert.ok(shadowrocket.includes("#!arguments-desc = endpoint: [重写] 服务端点\\n"));
     assert.ok(shadowrocket.includes("https://\\{{{endpoint}}}/api/v1/weatherAlerts?$1"));
+    const shadowrocketModule = await readFile(new URL("iRingo.WeatherKit.Rewrite.srmodule", modulesDirectory), "utf8");
+    assert.deepEqual(shadowrocketModule.match(/^\^.+$/gm), shadowrocket.replaceAll("\\{{{endpoint}}}", "{{{endpoint}}}").match(/^\^.+$/gm));
 
     for (const filename of fixedTemplates) {
         const content = await readFile(new URL(`../template/${filename}`, import.meta.url), "utf8");
