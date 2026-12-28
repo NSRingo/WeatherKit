@@ -46,8 +46,18 @@ export default function parseWeatherKitURL(url = new URL($request.url)) {
             if (localeParts.length > 1 && /^[A-Z]{2}$/i.test(localeParts.at(-1))) localeCountry = localeParts.pop().toUpperCase();
             result.version = parameters?.version;
             result.language = localeParts.join("-") || undefined;
-            result.latitude = result.version === "v3" ? Number(parameters.latitude) : parameters?.latitude;
-            result.longitude = result.version === "v3" ? Number(parameters.longitude) : parameters?.longitude;
+            switch (result.version) {
+                case "v3":
+                    result.latitude = Number(parameters.latitude);
+                    result.longitude = Number(parameters.longitude);
+                    break;
+                case "v1":
+                case "v2":
+                default:
+                    result.latitude = parameters?.latitude;
+                    result.longitude = parameters?.longitude;
+                    break;
+            }
             result.country = url.searchParams.get("country")?.toUpperCase() || localeCountry;
             result.dataSets = url.searchParams.get("dataSets")?.split(",") || [];
             break;
