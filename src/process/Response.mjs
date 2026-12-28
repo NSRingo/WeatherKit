@@ -95,6 +95,7 @@ export async function Response($request, $response) {
                                 Console.info("🟪 WeatherKit.api.v3.weather (JSON)");
                                 const parameters = parseWeatherKitURL(url);
                                 const dataSets = parameters.dataSets.filter(dataSet => Settings.DataSets.includes(dataSet) && ["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "weatherAlerts"].includes(dataSet));
+                                const originalBody = JSON.stringify(body);
                                 let changed = false;
                                 if (dataSets.length > 0) {
                                     // REST JSON 表示沿用标量形状，供应商按标量产出 / REST JSON uses scalar shapes, so providers produce scalars.
@@ -154,7 +155,7 @@ export async function Response($request, $response) {
                                     break;
                                 }
                                 // 仅在实际改写时重写并清理缓存验证头 / Rewrite and revalidate headers only when actually changed.
-                                if (changed) {
+                                if (changed && text !== originalBody) {
                                     // 改写后移除旧正文长度、编码与缓存验证头；bodyBytes 旧载荷一并移除。
                                     // After rewriting, drop stale length/encoding/cache-validation headers and any old bodyBytes payload.
                                     for (const key of Object.keys($response.headers ?? {})) if (["content-length", "content-encoding", "etag", "last-modified", "content-md5", "digest", "cache-control"].includes(key.toLowerCase())) delete $response.headers[key];

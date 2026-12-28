@@ -120,6 +120,16 @@ test("provider's unavailable result preserves usable Apple data and attribution"
     assert.equal(output.currentWeather.temperature, 20);
 });
 
+test("unchanged WK3 JSON keeps the original formatting and cache headers", async t => {
+    t.mock.method(ColorfulClouds.prototype, "CurrentWeather", async () => undefined);
+    const input = response();
+    const original = JSON.stringify(appleBody(), null, 2);
+    input.body = original;
+    const output = await Response(request("currentWeather"), input);
+    assert.equal(output.body, original);
+    assert.equal(output.headers.ETag, "old");
+});
+
 test("unselected products and unknown roots pass through byte-identical", async () => {
     globalThis.$argument.DataSets = ["forecastPeriodic"];
     const input = response();
