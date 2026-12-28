@@ -236,9 +236,9 @@ test("all dev module templates route weather v2 and v3 to the existing entries",
 function buildWK3(entries) {
     const builder = new Builder(2048);
     const offsets = entries.map(([id, build]) => [id, build(builder)]);
-    builder.startObject(15);
+    WK3.Weather.startWeather(builder);
     for (const [id, offset] of offsets) builder.addFieldOffset(id, offset, 0);
-    builder.finish(builder.endObject());
+    builder.finish(WK3.Weather.endWeather(builder));
     return builder.asUint8Array().slice();
 }
 
@@ -284,6 +284,27 @@ const nextHourReplacement = {
     summary: [{ startTime: 2000000000, endTime: 2000000180, precipitationChance: 80, precipitationIntensity: 1.5, condition: ["RAIN"] }],
     condition: [{ startTime: 2000000000, endTime: 2000000180, forecastToken: "CONSTANT", beginCondition: "RAIN", endCondition: "RAIN", parameters: [] }],
 };
+
+test("WK3 preserves the last registered product when replacing AQ", async t => {
+    mockProvider(t);
+    globalThis.$argument.DataSets = ["airQuality"];
+    const roots = WK3.Schema.tables.Weather;
+    const last = roots.length - 1;
+    const { name, type } = roots[last];
+    const input = buildWK3([
+        [0, buildWK3AirQuality],
+        [last, b => WK3.Codec.encode(type, b, {})],
+    ]);
+    const original = WeatherKit3.decode(new ByteBuffer(input), [name]);
+    assert.ok(Object.hasOwn(original, name));
+    for (const handler of [Response, ResponseDev]) {
+        const output = (await response(input, handler)).body;
+        assert.equal(WK3.Weather.getRootAsWeather(new ByteBuffer(output)).airQuality().index(), 175);
+        assert.deepEqual(WeatherKit3.decode(new ByteBuffer(output), [name]), original);
+        const shift = child(output, last) - child(input, last);
+        assert.deepEqual(output.subarray(shift, shift + input.length), input);
+    }
+});
 
 test("WK3 injects a physically missing nextHour product into slot 5", async t => {
     t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => structuredClone(replacement));
