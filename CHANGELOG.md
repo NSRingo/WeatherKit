@@ -13,6 +13,8 @@
   * 修复彩云与和风数据源在 v3 接口下天气替换失败的问题，并完善彩云风向兼容。
   * 改进 v3 异常天气产品的处理：单个产品读取失败时保留 Apple 原始数据，不影响其他产品。
   * 补齐仓库托管数据源的 v3 图标资源与 WAQI v3 图标分支。
+  * 修复 v3 请求中经纬度类型错误导致和风天气的实况、逐日预报、逐小时预报和下一小时降水无法替换的问题（[#117](https://github.com/NSRingo/WeatherKit/pull/117) @s3qazx）。
+  * 修复 Shadowrocket Rewrite 订阅模块未转发 v3 天气请求的问题（[#119](https://github.com/NSRingo/WeatherKit/pull/119) @wiiiind），并补齐 `v1/airQualityScale` 转发规则。
 
 ### 🔣 Dependencies
   * 更新 `@nsringo/weatherkit` 至 `2.2.0`。
