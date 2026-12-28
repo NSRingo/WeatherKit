@@ -381,7 +381,7 @@ test("WK3 returns the original bytes when nothing changed", async t => {
 });
 
 test("WK3 skips a failed AQ slot but still merges alerts", async t => {
-    t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => assert.fail("failed AQ must not be injected"));
+    const aq = t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => structuredClone(replacement));
     t.mock.method(QWeather.prototype, "WeatherAlertWeb", async () => ({
         metadata: { providerName: "和风天气", temporarilyUnavailable: false },
         detailsUrl: "https://weatherkit.apple.com/api/v1/weatherAlerts?ids=101010100&lang=zh-CN",
@@ -397,6 +397,7 @@ test("WK3 skips a failed AQ slot but still merges alerts", async t => {
     const output = (await response(bytes)).body;
     const weather = WK3.Weather.getRootAsWeather(new ByteBuffer(output));
     // AQ 解码失败，原始 arena 保留 / The failed AQ slot keeps its original arena
+    assert.equal(aq.mock.callCount(), 0);
     assert.equal(weather.airQuality().pollutants(0).pollutantType(), 231);
     assert.equal(weather.airQuality().index(), 60);
     // 预警正常合并 / Alerts merge proceeds

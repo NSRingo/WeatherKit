@@ -314,10 +314,7 @@ export async function Response($request, $response) {
 
                                     await Promise.all(
                                         dataSets.map(async dataSet => {
-                                            if (failed.has(dataSet)) {
-                                                Console.warn(`WeatherKit.api.v3.weather`, `skip failed dataSet: ${dataSet}`);
-                                                return;
-                                            }
+                                            if (failed.has(dataSet)) return;
                                             switch (dataSet) {
                                                 case "currentWeather": {
                                                     await replaceWeather("currentWeather", InjectCurrentWeather);
