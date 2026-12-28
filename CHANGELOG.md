@@ -17,7 +17,7 @@
   * 修复 Shadowrocket Rewrite 订阅模块未转发 v3 天气请求的问题（[#119](https://github.com/NSRingo/WeatherKit/pull/119) @wiiiind），并补齐 `v1/airQualityScale` 转发规则。
 
 ### 🔣 Dependencies
-  * 更新 `@nsringo/weatherkit` 至 `2.2.0`。
+  * `@nsringo/weatherkit` 从 `2.1.1` 更新至 `2.2.0`。
   * 更新 `@nsnanocat/flatbuffer-root` 至 `1.1.0`。
   * 更新 `@nsnanocat/util` 至 `2.7.5`。
 
