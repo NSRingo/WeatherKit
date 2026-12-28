@@ -15,7 +15,7 @@
   * 补齐仓库托管数据源的 v3 图标资源与 WAQI v3 图标分支。
 
 ### 🔣 Dependencies
-  * 更新 `@nsringo/weatherkit` 至 `2.1.1`。
+  * 更新 `@nsringo/weatherkit` 至 `2.2.0`。
   * 更新 `@nsnanocat/flatbuffer-root` 至 `1.1.0`。
   * 更新 `@nsnanocat/util` 至 `2.7.5`。
 
