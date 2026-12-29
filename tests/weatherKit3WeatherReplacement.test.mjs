@@ -116,3 +116,11 @@ test("disabled or native-provider weather stays byte-identical", async t => {
     globalThis.$argument.Weather.Provider = "WeatherKit";
     assert.deepEqual((await response()).body, source);
 });
+
+test("WK3 keeps the original buffer when hourly and daily times are disjoint", async t => {
+    globalThis.$argument.DataSets = ["forecastDaily", "forecastHourly"];
+    const start = original.forecastHourly.hours[0].forecastStart + 1800;
+    t.mock.method(ColorfulClouds.prototype, "Daily", async () => ({ metadata, days: [{ forecastStart: start, temperatureMax: 31 }] }));
+    t.mock.method(ColorfulClouds.prototype, "ForecastHourly", async () => ({ metadata, hours: [{ forecastStart: start, temperature: 25 }] }));
+    assert.deepEqual((await response()).body, source);
+});
