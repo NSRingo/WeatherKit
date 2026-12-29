@@ -120,6 +120,22 @@ test("provider's unavailable result preserves usable Apple data and attribution"
     assert.equal(output.currentWeather.temperature, 20);
 });
 
+test("WK3 JSON keeps the original body and validators when all provider minutes have ended", async t => {
+    globalThis.$argument.DataSets = ["forecastNextHour"];
+    globalThis.$argument.NextHour = { Provider: "QWeather" };
+    t.mock.method(Date, "now", () => time * 1000);
+    const provider = t.mock.method(QWeather.prototype, "Minutely", async () => ({
+        metadata: { providerName: "和风天气", expireTime: time + 600 },
+        minutes: [{ startTime: time - 120 }, { startTime: time - 60 }],
+    }));
+    const input = response();
+    const original = structuredClone(input);
+    const output = await Response(request("forecastNextHour"), input);
+    assert.equal(provider.mock.callCount(), 1);
+    assert.equal(output.body, original.body);
+    assert.deepEqual(output.headers, original.headers);
+});
+
 test("unchanged WK3 JSON keeps the original formatting and cache headers", async t => {
     t.mock.method(ColorfulClouds.prototype, "CurrentWeather", async () => undefined);
     const input = response();

@@ -288,3 +288,12 @@ function parameterCount(token) {
     if (token === "START" || token === "STOP") return 1;
     return 0;
 }
+
+test("freshness follows the last minute, including a valid dry minute", () => {
+    const forecast = { minutes: [{ startTime: BASE_TIME, precipitationIntensity: 0 }] };
+    assert.equal(ForecastNextHour.hasRemainingMinutes(forecast, BASE_TIME + 59), true);
+    assert.equal(ForecastNextHour.hasRemainingMinutes(forecast, BASE_TIME + 60), false);
+    for (const minutes of [undefined, [], [{}], [{ startTime: NaN }], [{ startTime: Infinity }]]) {
+        assert.equal(ForecastNextHour.hasRemainingMinutes({ minutes }, BASE_TIME), false);
+    }
+});
