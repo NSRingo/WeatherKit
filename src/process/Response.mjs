@@ -487,7 +487,7 @@ async function InjectForecastHourly(forecastHourly, Settings, enviroments) {
 async function InjectForecastNextHour(forecastNextHour, Settings, enviroments) {
     Console.info("☑️ InjectForecastNextHour");
 
-    if (forecastNextHour) {
+    if (forecastNextHour && forecastNextHour.metadata?.temporarilyUnavailable !== true) {
         Console.info("✅ InjectForecastNextHour");
         return forecastNextHour;
     }
@@ -507,7 +507,8 @@ async function InjectForecastNextHour(forecastNextHour, Settings, enviroments) {
         }
     }
     if (newForecastNextHour?.metadata) {
-        newForecastNextHour.metadata = { ...forecastNextHour?.metadata, ...newForecastNextHour.metadata };
+        if (newForecastNextHour.metadata.temporarilyUnavailable === true || !Array.isArray(newForecastNextHour.minutes) || !newForecastNextHour.minutes.length) return forecastNextHour;
+        newForecastNextHour.metadata = { ...forecastNextHour?.metadata, ...newForecastNextHour.metadata, temporarilyUnavailable: false };
         forecastNextHour = { ...forecastNextHour, ...newForecastNextHour };
         forecastNextHour.metadata.providerLogo ||= providerNameToLogo(forecastNextHour.metadata.providerName);
         Console.debug(`forecastNextHour: ${JSON.stringify(forecastNextHour, null, 2)}`);

@@ -112,6 +112,49 @@ test("Surge binary-body-mode JSON bytes are decoded and stale bodyBytes removed"
     assert.equal(output.bodyBytes, undefined);
 });
 
+test("WK3 JSON only backfills explicitly unavailable minutes and respects the selected provider", async t => {
+    globalThis.$argument.DataSets = ["forecastNextHour"];
+    globalThis.$argument.NextHour = { Provider: "QWeather" };
+    t.mock.method(Date, "now", () => time * 1000);
+    const provider = t.mock.method(QWeather.prototype, "Minutely", async () => ({
+        metadata: { providerName: "和风天气", temporarilyUnavailable: false },
+        minutes: [{ startTime: time, precipitationIntensity: 0 }],
+    }));
+    const apple = temporarilyUnavailable => response({ forecastNextHour: { metadata: { ...metadata, temporarilyUnavailable }, minutes: [] } });
+    for (const flag of [false, undefined, "true"]) {
+        const input = apple(flag);
+        const original = input.body;
+        assert.equal((await Response(request("forecastNextHour"), input)).body, original);
+    }
+    assert.equal(provider.mock.callCount(), 0);
+    const output = await Response(request("forecastNextHour"), apple(true));
+    assert.equal(provider.mock.callCount(), 1);
+    const product = JSON.parse(output.body).forecastNextHour;
+    assert.equal(product.metadata.providerName, "和风天气");
+    assert.equal(product.metadata.temporarilyUnavailable, false);
+    assert.equal(product.minutes[0].precipitationIntensity, 0);
+    assert.equal(output.headers.ETag, undefined);
+});
+
+test("WK3 JSON retains unavailable minutes and validators on opt-out or failed backfill", async t => {
+    globalThis.$argument.DataSets = ["forecastNextHour"];
+    const provider = t.mock.method(ColorfulClouds.prototype, "Minutely", async () => undefined);
+    const original = response({ forecastNextHour: { metadata: { ...metadata, temporarilyUnavailable: true }, minutes: [] } });
+    const check = async () => {
+        const output = await Response(request("forecastNextHour"), structuredClone(original));
+        assert.equal(output.body, original.body);
+        assert.deepEqual(output.headers, original.headers);
+    };
+    globalThis.$argument.NextHour = { Provider: "WeatherKit" };
+    await check();
+    assert.equal(provider.mock.callCount(), 0);
+    globalThis.$argument.NextHour.Provider = "ColorfulClouds";
+    await check();
+    provider.mock.mockImplementation(async () => ({ metadata: { providerName: "彩云天气", temporarilyUnavailable: false }, minutes: [] }));
+    await check();
+    assert.equal(provider.mock.callCount(), 2);
+});
+
 test("provider's unavailable result preserves usable Apple data and attribution", async t => {
     t.mock.method(ColorfulClouds.prototype, "CurrentWeather", async () => ({ metadata: { providerName: "彩云天气", temporarilyUnavailable: true } }));
     const output = JSON.parse((await Response(request("currentWeather"), response())).body);

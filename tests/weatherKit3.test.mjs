@@ -333,6 +333,25 @@ test("WK3 injects a physically missing nextHour product into slot 5", async t =>
     assert.equal(weather.airQuality().index(), 175);
 });
 
+test("WK3 backfills a nextHour slot marked temporarily unavailable exactly once per request", async t => {
+    globalThis.$argument.DataSets = ["forecastNextHour"];
+    globalThis.$argument.NextHour = { Provider: "ColorfulClouds" };
+    t.mock.method(Date, "now", () => nextHourReplacement.forecastStart * 1000);
+    const provider = t.mock.method(ColorfulClouds.prototype, "Minutely", async () => structuredClone(nextHourReplacement));
+    const bytes = buildWK3([[5, builder => WK3.Codec.encode("NextHourForecastData", builder, {
+        metadata: { providerName: "Apple", temporarilyUnavailable: true },
+        minutes: [],
+    })]]);
+    for (const handler of [Response, ResponseDev]) {
+        const output = (await response(bytes, handler)).body;
+        const product = WK3.Weather.getRootAsWeather(new ByteBuffer(output)).forecastNextHour();
+        assert.equal(product.minutesLength(), 3);
+        assert.equal(product.metadata().temporarilyUnavailable(), false);
+        assert.equal(product.metadata().providerName(), "彩云天气");
+    }
+    assert.equal(provider.mock.callCount(), 2);
+});
+
 test("WK3 keeps an existing Apple nextHour product and never calls the provider, same as WK2", async t => {
     globalThis.$argument.DataSets = ["forecastNextHour"];
     t.mock.method(ColorfulClouds.prototype, "Minutely", async () => assert.fail("existing nextHour must short-circuit before any provider call"));
