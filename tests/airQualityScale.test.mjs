@@ -156,3 +156,25 @@ test("air-quality comparison rejects unavailable category sentinels", () => {
         assert.equal(AirQuality.CompareCategoryIndexes(...pair), UNKNOWN, JSON.stringify(pair));
     }
 });
+
+test("draft CN InstantCast classifies a computed AQI of zero in the lowest category", () => {
+    const algorithm = "WAQI_InstantCast_CN_25_DRAFT";
+    const result = AirQuality.Pollutants2AQI(
+        {
+            metadata: { providerName: "test" },
+            pollutants: [{ pollutantType: "PM2_5", amount: 0, units: "MICROGRAMS_PER_CUBIC_METER" }],
+        },
+        {},
+        { algorithm },
+    );
+
+    assert.equal(result.index, 0);
+    assert.equal(result.metadata.temporarilyUnavailable, false);
+    assert.equal(result.categoryIndex, 1);
+
+    const { categories } = AirQuality.Config.Scales[algorithm];
+    assert.equal(AirQuality.CategoryIndex(-1, categories), -1);
+    assert.equal(AirQuality.CategoryIndex(1, categories), 1);
+    assert.equal(AirQuality.CategoryIndex(50, categories), 1);
+    assert.equal(AirQuality.CategoryIndex(51, categories), 2);
+});
