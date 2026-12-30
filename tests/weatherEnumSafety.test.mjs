@@ -18,18 +18,17 @@ test("雨夹雪优先匹配完整短语而不是后续的雪", () => {
 });
 
 test("下一小时条件不会输出 pinned schema 不支持的枚举", () => {
-    for (const description of ["未来一小时有小雪", "未来一小时有冰雹"]) {
+    for (const [description, type] of [["未来一小时有小雪", "FLURRIES"], ["未来一小时有冰雹", "HAIL"]]) {
         const { conditions } = makeNextHour(description);
-        for (const condition of conditions) {
-            assert.equal(typeof WK2.ConditionType[condition.beginCondition], "number", `${description}: ${condition.beginCondition}`);
-            assert.equal(typeof WK2.ConditionType[condition.endCondition], "number", `${description}: ${condition.endCondition}`);
-        }
+        const expected = typeof WK2.ConditionType[type] === "number" ? [type] : [];
+        assert.deepEqual(conditions.map(condition => condition.beginCondition), expected, description);
+        assert.deepEqual(conditions.map(condition => condition.endCondition), expected, description);
     }
 });
 
 test("WeatherKit2 编码时跳过未知 ConditionType，避免被 FlatBuffer 默认成 CLEAR", () => {
     const data = {
-        condition: [makeCondition("HAIL", BASE_TIME), makeCondition("RAIN", BASE_TIME + 60)],
+        condition: [makeCondition("FUTURE_TYPE", BASE_TIME), makeCondition("RAIN", BASE_TIME + 60)],
         forecastStart: BASE_TIME,
         forecastEnd: BASE_TIME + 120,
         minutes: [],

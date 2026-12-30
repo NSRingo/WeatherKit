@@ -106,126 +106,28 @@ test("Condition preserves every existing one-to-four segment output", () => {
                 ["CONSTANT", 3, 3],
             ],
         ],
-        [
-            "RCRCRC",
-            [
-                [
-                    "STOP_START",
-                    0,
-                    2,
-                    [
-                        ["FIRST_AT", 0, "endTime"],
-                        ["SECOND_AT", 2, "startTime"],
-                    ],
-                ],
-                [
-                    "START_STOP",
-                    2,
-                    2,
-                    [
-                        ["FIRST_AT", 2, "startTime"],
-                        ["SECOND_AT", 2, "endTime"],
-                    ],
-                ],
-                [
-                    "STOP_START",
-                    2,
-                    4,
-                    [
-                        ["FIRST_AT", 2, "endTime"],
-                        ["SECOND_AT", 4, "startTime"],
-                    ],
-                ],
-                [
-                    "START_STOP",
-                    4,
-                    4,
-                    [
-                        ["FIRST_AT", 4, "startTime"],
-                        ["SECOND_AT", 4, "endTime"],
-                    ],
-                ],
-                ["STOP", 4, 4, [["FIRST_AT", 4, "endTime"]]],
-                ["CLEAR", 5, 5],
-            ],
-        ],
-        [
-            "CRCRCR",
-            [
-                [
-                    "START_STOP",
-                    1,
-                    1,
-                    [
-                        ["FIRST_AT", 1, "startTime"],
-                        ["SECOND_AT", 1, "endTime"],
-                    ],
-                ],
-                [
-                    "STOP_START",
-                    1,
-                    3,
-                    [
-                        ["FIRST_AT", 1, "endTime"],
-                        ["SECOND_AT", 3, "startTime"],
-                    ],
-                ],
-                [
-                    "START_STOP",
-                    3,
-                    3,
-                    [
-                        ["FIRST_AT", 3, "startTime"],
-                        ["SECOND_AT", 3, "endTime"],
-                    ],
-                ],
-                [
-                    "STOP_START",
-                    3,
-                    5,
-                    [
-                        ["FIRST_AT", 3, "endTime"],
-                        ["SECOND_AT", 5, "startTime"],
-                    ],
-                ],
-                ["START", 5, 5, [["FIRST_AT", 5, "startTime"]]],
-                ["CONSTANT", 5, 5],
-            ],
-        ],
     ];
 
     for (const [pattern, specs] of cases) {
         const summaries = makeSummaries(pattern);
-        assert.deepEqual(ForecastNextHour.Condition(summaries), materializeConditions(summaries, specs), pattern);
+        const expected = materializeConditions(summaries, specs);
+        assert.deepEqual(ForecastNextHour.Condition(summaries), expected, pattern);
+        assert.deepEqual(ForecastNextHour.Condition(summaries, "v3"), expected, pattern);
     }
 });
 
-test("Condition supports one-to-ten alternating segments without dropping the product", () => {
+test("Condition leaves patterns outside the eight original switch cases without a prompt", () => {
     for (const first of ["C", "R"]) {
-        for (let length = 1; length <= 10; length++) {
+        for (let length = 5; length <= 10; length++) {
             const pattern = Array.from({ length }, (_, index) => (index % 2 === 0 ? first : first === "C" ? "R" : "C")).join("");
             const summaries = makeSummaries(pattern);
-            const conditions = ForecastNextHour.Condition(summaries);
-
-            assert.equal(conditions.length, summaries.length, pattern);
-            assert.deepEqual(
-                conditions.map(condition => condition.forecastToken),
-                expectedTokens(pattern),
-                pattern,
-            );
-            conditions.forEach((condition, index) => {
-                assert.equal(condition.startTime, summaries[index].startTime, `${pattern}[${index}] startTime`);
-                assert.equal(condition.endTime, summaries[index].endTime, `${pattern}[${index}] endTime`);
-                assert.equal(condition.parameters.length, parameterCount(condition.forecastToken), `${pattern}[${index}] parameters`);
-                if (condition.parameters.length === 2) {
-                    assert.ok(condition.parameters[0].date < condition.parameters[1].date, `${pattern}[${index}] parameter order`);
-                }
-            });
+            assert.deepEqual(ForecastNextHour.Condition(summaries), [], pattern);
+            assert.deepEqual(ForecastNextHour.Condition(summaries, "v3"), [], pattern);
         }
     }
 });
 
-test("Minute to Summary to Condition retains six intermittent rain segments", () => {
+test("Six intermittent segments retain the minutes and summaries without a matching condition", () => {
     const minutes = Array.from({ length: 71 }, (_, index) => {
         const raining = index < 10 || (index >= 20 && index < 30) || (index >= 40 && index < 50);
         return {
@@ -243,11 +145,27 @@ test("Minute to Summary to Condition retains six intermittent rain segments", ()
         summaries.map(summary => summary.clear),
         [false, true, false, true, false, true],
     );
-    assert.deepEqual(
-        conditions.map(condition => condition.forecastToken),
-        ["STOP_START", "START_STOP", "STOP_START", "START_STOP", "STOP", "CLEAR"],
-    );
-    assert.equal(conditions.length, summaries.length);
+    assert.equal(normalized.length, 71);
+    assert.deepEqual(conditions, []);
+});
+
+test("Summary uses the original 71-point window and leaves the final interval open", () => {
+    const points = Array.from({ length: 85 }, (_, i) => ({
+        startTime: BASE_TIME + i * 60,
+        precipitationChance: 95,
+        precipitationIntensity: i < 71 ? 5 : 0,
+    }));
+    const minutes = ForecastNextHour.Minute(points, "持续降雨");
+    assert.equal(minutes.length, 85);
+    for (const version of ["v2", "v3"]) {
+        const summaries = ForecastNextHour.Summary(minutes, version);
+        assert.equal(summaries.length, 1);
+        assert.equal(summaries[0].endTime, undefined);
+        const conditions = ForecastNextHour.Condition(summaries, version);
+        assert.equal(conditions.length, 1);
+        assert.equal(conditions[0].forecastToken, "CONSTANT");
+        assert.equal(conditions[0].endTime, undefined);
+    }
 });
 
 test("Condition preserves empty output for missing or unsupported non-alternating summaries", () => {
@@ -258,7 +176,7 @@ test("Condition preserves empty output for missing or unsupported non-alternatin
 function makeSummaries(pattern) {
     return [...pattern].map((symbol, index) => ({
         clear: symbol === "C",
-        endTime: index === pattern.length - 1 ? 0 : BASE_TIME + (index + 1) * INTERVAL,
+        endTime: index === pattern.length - 1 ? undefined : BASE_TIME + (index + 1) * INTERVAL,
         maxCondition: symbol === "C" ? "CLEAR" : RAIN_CONDITIONS[index % RAIN_CONDITIONS.length],
         startTime: BASE_TIME + index * INTERVAL,
     }));
@@ -273,18 +191,4 @@ function materializeConditions(summaries, specs) {
         startTime: summaries[index].startTime,
         endTime: summaries[index].endTime,
     }));
-}
-
-function expectedTokens(pattern) {
-    return [...pattern].map((symbol, index) => {
-        if (index === pattern.length - 1) return symbol === "C" ? "CLEAR" : "CONSTANT";
-        if (symbol === "C") return index + 2 < pattern.length ? "START_STOP" : "START";
-        return index + 2 < pattern.length ? "STOP_START" : "STOP";
-    });
-}
-
-function parameterCount(token) {
-    if (token === "START_STOP" || token === "STOP_START") return 2;
-    if (token === "START" || token === "STOP") return 1;
-    return 0;
 }

@@ -185,6 +185,26 @@ test("WK2 and WK3 omit open end times and preserve the time when rain stops", as
     assert.deepEqual(wk2Stopping.condition.map(segment => segment.endTime), [stop, null]);
 });
 
+test("WK3 providers preserve FLURRIES and HAIL independently of the pinned WK2 enum", async t => {
+    const snow = structuredClone(colorfulMinutely);
+    snow.result.minutely.description = "小雪";
+    snow.result.minutely.precipitation_2h = [1, 1, 1];
+    const hail = { ...qWeatherMinutely, summary: "冰雹" };
+    t.mock.method(globalThis.$httpClient, "get", (request, callback) => {
+        const payload = request.url.includes("api.caiyunapp.com") ? snow : hail;
+        callback(null, { status: 200, headers: {} }, JSON.stringify(payload));
+    });
+    for (const [Provider, type, condition] of [[ColorfulClouds, "SNOW", "FLURRIES"], [QWeather, "HAIL", "HAIL"]]) {
+        const provider = new Provider({ ...parameters, version: "v3" }, "token");
+        const forecast = roundTripWK3("NextHourForecastData", await provider.Minutely());
+        assert.deepEqual(forecast.summary[0].condition, [type]);
+        assert.equal(forecast.condition.length, 1);
+        assert.equal(forecast.condition[0].beginCondition, condition);
+        assert.equal(forecast.condition[0].endCondition, condition);
+        assert.equal(forecast.condition[0].endTime, undefined);
+    }
+});
+
 test("QWeather serializes provider updateTime as reportedTime in every forecast product", async () => {
     const provider = new QWeather(parameters, "token");
     const expected = Math.trunc(Date.parse(qWeatherHourly.updateTime) / 1000);
