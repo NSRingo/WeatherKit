@@ -33,7 +33,7 @@ export default {
         },
     },
     Default: {
-        Settings: { LogLevel: "WARN" },
+        Settings: { Storage: "PersistentStore", LogLevel: "WARN" },
         Configs: {
             Storefront: {
                 AE: "143481",

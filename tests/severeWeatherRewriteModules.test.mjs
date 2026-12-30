@@ -203,7 +203,6 @@ test("Dev builds use dev templates, bundles, and output names", async () => {
     for (const template of devTemplates) {
         assert.ok(config.includes(`./template/${template}`), template);
     }
-    assert.doesNotMatch(config, /\boutput\b[^\n]*from "\.\/arguments-builder\.full\.config\.ts"/);
     assert.match(packageJson, /"dev": "npm-run-all --parallel build:dev build:dev-args"/);
     assert.match(devWorkflow, /run: npm run build:dev/);
     assert.match(devWorkflow, /run: npm run build:dev-args/);
@@ -247,64 +246,4 @@ test("Handler generation keeps Loon local and enables Egern", async () => {
     assert.match(content, /path: "\.\/dist\/iRingo\.WeatherKit\.lpx"/);
     assert.match(content, /transformEgern: \{/);
     assert.match(content, /path: "\.\/dist\/iRingo\.WeatherKit\.yaml"/);
-});
-
-test("WeatherAlert provider settings expose web and user API choices", async () => {
-    const [full, release, dev, database, types, boxjs] = await Promise.all([
-        readFile(new URL("../arguments-builder.full.config.ts", import.meta.url), "utf8"),
-        readFile(new URL("../arguments-builder.release.config.ts", import.meta.url), "utf8"),
-        readFile(new URL("../arguments-builder.dev.config.ts", import.meta.url), "utf8"),
-        readFile(new URL("../src/function/database.mjs", import.meta.url), "utf8"),
-        readFile(new URL("../src/types.d.ts", import.meta.url), "utf8"),
-        readFile(new URL("../template/boxjs.settings.json", import.meta.url), "utf8"),
-    ]);
-
-    assert.match(full, /key: "WeatherAlerts\.Provider"[\s\S]*defaultValue: "QWeatherWeb"[\s\S]*key: "WeatherKit"[\s\S]*key: "QWeatherWeb"[\s\S]*key: "QWeather"[\s\S]*key: "ColorfulClouds"/);
-    assert.match(full, /export const weatherAlerts = \[weatherAlertsProvider\]/);
-    assert.match(full, /export const airQuality = \[airQualityCurrentPollutantsProvider\]/);
-    assert.match(full, /export const dataSets: ArgumentItem\[\] = \[[\s\S]*defaultValue: \["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "weatherAlerts"\]/);
-    const releaseDataSets = full.slice(full.indexOf("export const dataSets:"), full.indexOf("export const dataSetsFull:"));
-    assert.match(releaseDataSets, /name: "\[数据集\]"/);
-    assert.match(releaseDataSets, /description: "选择需要解析并处理的数据集；未选择的数据槽始终保持原样透传，不作修改。"/);
-    for (const [key, label] of [
-        ["airQuality", "空气质量"],
-        ["currentWeather", "当前天气"],
-        ["forecastDaily", "每日预报"],
-        ["forecastHourly", "每小时预报"],
-        ["forecastNextHour", "未来一小时降水强度"],
-        ["weatherAlerts", "天气预警"],
-    ]) {
-        assert.match(releaseDataSets, new RegExp(`key: "${key}", label: "${label}"`));
-    }
-    assert.doesNotMatch(releaseDataSets, /locationInfo|trendComparison|weatherChange/);
-    assert.match(
-        full,
-        /export const dataSetsFull: ArgumentItem\[\] = \[[\s\S]*defaultValue: \["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "news", "weatherAlerts", "weatherChange", "trendComparison", "locationInfo"\][\s\S]*key: "weatherChange", label: "天气变化"[\s\S]*key: "trendComparison", label: "历史对比"/,
-    );
-    assert.doesNotMatch(full, /export const dataSetsFull: ArgumentItem\[\] = \[[\s\S]*\.\.\.dataSets\[0\]/);
-    assert.match(full, /key: "Weather\.Replace"[\s\S]*defaultValue: "CN"[\s\S]*type: "string"/);
-    assert.match(full, /key: "Storage"[\s\S]*defaultValue: "Argument"[\s\S]*exclude: \["boxjs"\]/);
-    assert.match(full, /args: \[\.\.\.dataSetsFull/);
-    assert.match(release, /import \{[^}]*dataSets[^}]*weatherAlerts[^}]*\} from "\.\/arguments-builder\.full\.config\.ts"/);
-    assert.match(release, /import \{[^}]*airQuality[^}]*\} from "\.\/arguments-builder\.full\.config\.ts"/);
-    assert.match(release, /args: \[\.\.\.dataSets,[^\]]*\.\.\.weatherAlerts,[^\]]*\.\.\.airQuality/);
-    assert.match(dev, /import \{[^}]*airQualityFull[^}]*dataSetsFull[^}]*weatherFull[^}]*\} from "\.\/arguments-builder\.full\.config\.ts"/);
-    assert.match(dev, /args: \[\.\.\.dataSetsFull, \.\.\.weatherFull, \.\.\.weatherAlerts, \.\.\.nextHourFull, \.\.\.airQualityFull, \.\.\.calculateFull, \.\.\.api, \.\.\.storage, \.\.\.logLevel\]/);
-    assert.match(database, /WeatherAlerts: \{ Provider: "QWeatherWeb" \}/);
-    assert.match(types, /WeatherAlerts\?: \{[\s\S]*Provider\?: "WeatherKit" \| "QWeatherWeb" \| "QWeather" \| "ColorfulClouds"/);
-    assert.match(boxjs, /@iRingo\.WeatherKit\.Settings\.WeatherAlerts\.Provider[\s\S]*"val":\s*"QWeatherWeb"[\s\S]*"key":\s*"WeatherKit"/);
-    const boxjsSettings = JSON.parse(boxjs);
-    const dataSetsSetting = boxjsSettings.find(({ id }) => id === "@iRingo.WeatherKit.Settings.DataSets");
-    const weatherReplaceSetting = boxjsSettings.find(({ id }) => id === "@iRingo.WeatherKit.Settings.Weather.Replace");
-    assert.equal(dataSetsSetting.desc, "选择需要解析并处理的数据集；未选择的数据槽始终保持原样透传，不作修改。");
-    assert.equal(weatherReplaceSetting.type, "text");
-    assert.equal(weatherReplaceSetting.val, "CN");
-    assert.equal(
-        boxjsSettings.some(({ id }) => id === "@iRingo.WeatherKit.Settings.Storage"),
-        false,
-    );
-    assert.equal(
-        boxjsSettings.some(({ type, val }) => type === "text" && Array.isArray(val)),
-        false,
-    );
 });

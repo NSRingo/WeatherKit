@@ -1,4 +1,5 @@
 import { type ArgumentItem, defineConfig } from "@nsnanocat/arguments-builder";
+import database from "./src/function/database.mjs";
 
 export const output = {
     surge: {
@@ -26,12 +27,12 @@ export const output = {
         path: "./src/types.d.ts",
     },
     boxjsSettings: {
-        path: "./template/boxjs.settings.json",
+        path: "./dist/boxjs.settings.json",
         scope: "@iRingo.WeatherKit.Settings",
     },
 };
 
-export const dataSets: ArgumentItem[] = [
+const dataSets: ArgumentItem[] = [
     {
         key: "DataSets",
         name: "[数据集]",
@@ -92,7 +93,7 @@ const weatherProvider: ArgumentItem = {
     description: "使用选定的数据源替换天气数据。",
 };
 
-export const weather = [weatherProvider];
+const weather = [weatherProvider];
 export const weatherFull = [weatherReplace, weatherProvider];
 
 const weatherAlertsProvider: ArgumentItem = {
@@ -125,7 +126,6 @@ const nextHourProvider: ArgumentItem = {
 };
 
 export const nextHour = [nextHourProvider];
-export const nextHourFull = [nextHourProvider];
 
 const airQualityCurrentPollutantsProvider: ArgumentItem = {
     key: "AirQuality.Current.Pollutants.Provider",
@@ -222,7 +222,7 @@ const airQualityCurrentIndexForceCNPrimaryPollutants: ArgumentItem = {
 
 const airQualityCurrentFull = [airQualityCurrentPollutantsProvider, airQualityCurrentPollutantsUnitsReplace, airQualityCurrentPollutantsUnitsMode, airQualityCurrentIndexReplace, airQualityCurrentIndexProvider, airQualityCurrentIndexForceCNPrimaryPollutants];
 
-export const airQuality = [airQualityCurrentPollutantsProvider];
+const airQuality = [airQualityCurrentPollutantsProvider];
 
 const airQualityComparisonReplace: ArgumentItem = {
     key: "AirQuality.Comparison.ReplaceWhenCurrentChange",
@@ -289,7 +289,7 @@ const calculateAllowOverRange: ArgumentItem = {
     description: "允许美标和国标的指数超过500。超过500时，指示颜色的小圆点会消失。",
 };
 
-export const calculate = [calculateAlgorithm];
+const calculate = [calculateAlgorithm];
 export const calculateFull = [calculateAlgorithm, calculateAllowOverRange];
 
 export const api: ArgumentItem[] = [
@@ -331,15 +331,15 @@ export const storage: ArgumentItem[] = [
     {
         key: "Storage",
         name: "[储存] 配置类型",
-        defaultValue: "Argument",
+        defaultValue: database.Default.Settings.Storage,
         type: "string",
         exclude: ["boxjs"],
         options: [
-            { key: "Argument", label: "优先使用 $argument，其次使用 PersistentStore (BoxJs)，最后使用 database.mjs 的默认配置" },
-            { key: "PersistentStore", label: "优先使用来自 BoxJs 等，由 $persistentStore 提供的配置，其次使用 $argument，最后使用 database.mjs 的默认配置" },
+            { key: "Argument", label: "优先使用模块参数，再读取偏好面板或 BoxJs 的设置" },
+            { key: "PersistentStore", label: "优先使用偏好面板或 BoxJs 的设置，再读取模块参数" },
             { key: "database", label: "只使用由作者的 database.mjs 文件提供的默认配置，其他任何自定义配置不再起作用" },
         ],
-        description: "仅可通过 $argument 设置。默认使用 Argument，配置优先级为 database -> PersistentStore (BoxJs) -> $argument；选择 PersistentStore 时为 database -> $argument -> PersistentStore (BoxJs)。",
+        description: "仅可通过模块参数设置。默认使用 PersistentStore，未设置的选项依次使用模块参数和脚本默认值。",
     },
 ];
 
@@ -348,7 +348,7 @@ export const logLevel: ArgumentItem[] = [
         key: "LogLevel",
         name: "[调试] 日志等级",
         type: "string",
-        defaultValue: "WARN",
+        defaultValue: database.Default.Settings.LogLevel,
         description: "选择脚本日志的输出等级，低于所选等级的日志将全部输出。",
         options: [
             { key: "OFF", label: "关闭" },
@@ -361,7 +361,7 @@ export const logLevel: ArgumentItem[] = [
     },
 ];
 
-export default defineConfig({
-    output,
-    args: [...dataSetsFull, ...weatherFull, ...weatherAlerts, ...nextHourFull, ...airQualityFull, ...calculateFull, ...api, ...storage, ...logLevel],
-});
+export const args = [...dataSets, ...weather, ...weatherAlerts, ...nextHour, ...airQuality, ...calculate, ...api, ...storage, ...logLevel];
+export const argsFull = [...dataSetsFull, ...weatherFull, ...weatherAlerts, ...nextHour, ...airQualityFull, ...calculateFull, ...api, ...storage, ...logLevel];
+
+export default defineConfig({ output, args: argsFull });

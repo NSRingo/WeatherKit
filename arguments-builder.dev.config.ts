@@ -1,5 +1,7 @@
-import { defineConfig } from "@nsnanocat/arguments-builder";
-import { airQualityFull, api, calculateFull, dataSetsFull, logLevel, nextHourFull, storage, weatherAlerts, weatherFull } from "./arguments-builder.full.config.ts";
+import { type ArgumentItem, defineConfig } from "@nsnanocat/arguments-builder";
+import { airQualityFull, api, calculateFull, dataSetsFull, logLevel, nextHour, storage, weatherAlerts, weatherFull } from "./arguments-builder.full.config.ts";
+
+const devArgs: ArgumentItem[] = [...dataSetsFull, ...weatherFull, ...weatherAlerts, ...nextHour, ...airQualityFull, ...calculateFull, ...api, ...storage, ...logLevel];
 
 export default defineConfig({
     output: {
@@ -26,5 +28,5 @@ export default defineConfig({
             scope: "@iRingo.WeatherKit.Settings",
         },
     },
-    args: [...dataSetsFull, ...weatherFull, ...weatherAlerts, ...nextHourFull, ...airQualityFull, ...calculateFull, ...api, ...storage, ...logLevel],
+    args: devArgs,
 });
