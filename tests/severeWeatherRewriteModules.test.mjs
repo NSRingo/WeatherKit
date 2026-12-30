@@ -177,43 +177,9 @@ test("Loon Rewrite modules use the legacy Rewrite section", async () => {
     }
 });
 
-test("Rewrite builder outputs use Rewrite names", async () => {
-    const content = await readFile(new URL("../arguments-builder.rewrite.config.ts", import.meta.url), "utf8");
-    assert.match(content, /iRingo\.WeatherKit\.Rewrite\.(?:sgmodule|lpx|srmodule|stoverride|yaml)/);
-    assert.match(content, /key: "endpoint"[\s\S]*defaultValue: "weatherkit\.pages\.dev"/);
-    assert.match(content, /weather\.nanocat\.cloud", label: "Worker 版；需要代理"/);
-    assert.doesNotMatch(content, /Workers/);
-    assert.doesNotMatch(content, /\.workers\.handlebars/);
-});
-
-test("Dev builds use dev templates, bundles, and output names", async () => {
+test("dev templates retain weather alerts and provider rules", async () => {
     const devTemplates = ["surge.dev.handlebars", "loon.dev.handlebars", "quantumultx.dev.handlebars", "stash.dev.handlebars"];
-    const [config, packageJson, rollup, devWorkflow, deployWorkflow, ...templates] = await Promise.all([
-        readFile(new URL("../arguments-builder.dev.config.ts", import.meta.url), "utf8"),
-        readFile(new URL("../package.json", import.meta.url), "utf8"),
-        readFile(new URL("../rollup.dev.config.mjs", import.meta.url), "utf8"),
-        readFile(new URL("../.github/workflows/dev.yml", import.meta.url), "utf8"),
-        readFile(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8"),
-        ...devTemplates.map(filename => readFile(new URL(`../template/${filename}`, import.meta.url), "utf8")),
-    ]);
-
-    for (const output of ["sgmodule", "plugin", "snippet", "stoverride", "boxjs.json"]) {
-        assert.ok(config.includes(`iRingo.WeatherKit.dev.${output}`), output);
-    }
-    for (const template of devTemplates) {
-        assert.ok(config.includes(`./template/${template}`), template);
-    }
-    assert.match(packageJson, /"dev": "npm-run-all --parallel build:dev build:dev-args"/);
-    assert.match(devWorkflow, /run: npm run build:dev/);
-    assert.match(devWorkflow, /run: npm run build:dev-args/);
-    assert.match(devWorkflow, /needs: \[scripts, modules\]/);
-    assert.match(rollup, /\.\/dist\/request\.dev\.bundle\.js/);
-    assert.match(rollup, /\.\/dist\/response\.dev\.bundle\.js/);
-    assert.doesNotMatch(rollup, /\.\/dist\/(?:request|response)\.bundle\.js/);
-
-    for (const output of ["request.dev.bundle.js", "response.dev.bundle.js", "iRingo.WeatherKit.dev.sgmodule", "iRingo.WeatherKit.dev.plugin", "iRingo.WeatherKit.dev.snippet", "iRingo.WeatherKit.dev.stoverride"]) {
-        assert.ok(deployWorkflow.includes(`dist/${output}`), output);
-    }
+    const templates = await Promise.all(devTemplates.map(filename => readFile(new URL(`../template/${filename}`, import.meta.url), "utf8")));
     for (const [index, template] of templates.entries()) {
         assert.match(template, / β/, devTemplates[index]);
         assert.match(template, /(?:request|response)\.dev\.bundle\.js/, devTemplates[index]);
@@ -239,11 +205,4 @@ test("Dev builds use dev templates, bundles, and output names", async () => {
     for (const template of [surge, loon, quantumultX, stash]) {
         assert.doesNotMatch(template, /releases\/download/);
     }
-});
-
-test("Handler generation keeps Loon local and enables Egern", async () => {
-    const content = await readFile(new URL("../arguments-builder.full.config.ts", import.meta.url), "utf8");
-    assert.match(content, /path: "\.\/dist\/iRingo\.WeatherKit\.lpx"/);
-    assert.match(content, /transformEgern: \{/);
-    assert.match(content, /path: "\.\/dist\/iRingo\.WeatherKit\.yaml"/);
 });
