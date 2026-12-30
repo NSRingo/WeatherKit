@@ -6,7 +6,7 @@
 #!icon = {{@package 'icon'}}
 #!category = {{@package 'organizationName'}}
 #!date = {{now "yyyy-MM-dd HH:mm:ss"}}
-#!version = {{@package 'version'}}
+#!version = {{version}}
 
 #[filter_local]
 host, weather-analytics-events.apple.com, reject
@@ -14,17 +14,19 @@ host-suffix, tthr.apple.com, reject
 host, tether.edge.apple, reject
 
 #[rewrite_local]
+^https:\/\/nsringo\.github\.io\/api\/(?:get|set|delete)(?:\?.*)?$ url script-analyze-echo-response https://github.com/NSNanoCat/PreferencePanes/releases/latest/download/api.js
+^https:\/\/nsringo\.github\.io\/api\/WeatherKit(?:\?.*)?$ url echo-response application/json\r\nX-PreferencePanes-Version: {{version}} echo-response https://github.com/NSRingo/WeatherKit/releases/download/v{{version}}/iRingo.WeatherKit.PreferencePanes.json
 # 🌤 WeatherKit.api.v1.availability.response
-^https?:\/\/weatherkit\.apple\.com\/api\/v1\/availability\/ url script-response-body https://github.com/NSRingo/WeatherKit/releases/download/v{{@package 'version'}}/response.bundle.js
+^https?:\/\/weatherkit\.apple\.com\/api\/v1\/availability\/ url script-response-body https://github.com/NSRingo/WeatherKit/releases/download/v{{version}}/response.bundle.js
 # 🌤 WeatherKit.api.v1.airQualityScale.request
-^https?:\/\/weatherkit\.apple\.com\/api\/v1\/airQualityScale\/ url script-request-header https://github.com/NSRingo/WeatherKit/releases/download/v{{@package 'version'}}/request.bundle.js
+^https?:\/\/weatherkit\.apple\.com\/api\/v1\/airQualityScale\/ url script-request-header https://github.com/NSRingo/WeatherKit/releases/download/v{{version}}/request.bundle.js
 # 🌤 WeatherKit.api.v1.weatherAlerts.response
-^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=[^&#]*-[0-9]{9}(?:&|$) url script-echo-response https://github.com/NSRingo/WeatherKit/releases/download/v{{@package 'version'}}/request.bundle.js
-^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=-?[0-9]+(?:\.[0-9]+)?,-?[0-9]+(?:\.[0-9]+)?(?:&|$) url script-echo-response https://github.com/NSRingo/WeatherKit/releases/download/v{{@package 'version'}}/request.bundle.js
+^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=[^&#]*-[0-9]{9}(?:&|$) url script-echo-response https://github.com/NSRingo/WeatherKit/releases/download/v{{version}}/request.bundle.js
+^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=-?[0-9]+(?:\.[0-9]+)?,-?[0-9]+(?:\.[0-9]+)?(?:&|$) url script-echo-response https://github.com/NSRingo/WeatherKit/releases/download/v{{version}}/request.bundle.js
 # 🌤 WeatherKit.api.v2.weather.response
-^https?:\/\/weatherkit\.apple\.com\/api\/v2\/weather\/ url script-response-body https://github.com/NSRingo/WeatherKit/releases/download/v{{@package 'version'}}/response.bundle.js
+^https?:\/\/weatherkit\.apple\.com\/api\/v2\/weather\/ url script-response-body https://github.com/NSRingo/WeatherKit/releases/download/v{{version}}/response.bundle.js
 # 🌤 WeatherKit.api.v3.weather.response
-^https?:\/\/weatherkit\.apple\.com\/api\/v3\/weather\/ url script-response-body https://github.com/NSRingo/WeatherKit/releases/download/v{{@package 'version'}}/response.bundle.js
+^https?:\/\/weatherkit\.apple\.com\/api\/v3\/weather\/ url script-response-body https://github.com/NSRingo/WeatherKit/releases/download/v{{version}}/response.bundle.js
 
 #[mitm]
-hostname = weatherkit.apple.com
+hostname = weatherkit.apple.com, nsringo.github.io

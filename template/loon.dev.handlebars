@@ -1,13 +1,13 @@
 #!name = {{@package 'displayName'}} β
 #!desc = BETA: {{inline (@package 'description')}}
-#!openUrl = {{@package 'openUrl'}}.beta
+#!openUrl = {{@package 'openUrl'}}
 #!author = {{@package 'contributors'}}
 #!homepage = {{@package 'homepage'}}
 #!icon = {{@package 'icon'}}
 #!tag = {{@package 'organizationName'}}
 #!system = {{@package 'system'}}
 #!date = {{now "yyyy-MM-dd HH:mm:ss"}}
-#!version = dev
+#!version = {{version}}
 #!system_version = {{ @package 'systemVersion'}}
 
 [Argument]
@@ -19,6 +19,7 @@ DOMAIN-SUFFIX,tthr.apple.com,REJECT-DROP
 DOMAIN,tether.edge.apple,REJECT-DROP
 
 [Script]
+http-request ^https:\/\/nsringo\.github\.io\/api\/(?:get|set|delete)(?:\?.*)?$ requires-body=1, script-path=https://github.com/NSNanoCat/PreferencePanes/releases/latest/download/api.js, tag=PreferencePanes.API
 http-response ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/availability\/ requires-body=1, script-path=https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/response.dev.bundle.js, tag=🌤 WeatherKit.api.v1.availability.response, argument={{{scriptParams}}}
 http-request ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/airQualityScale\/ script-path=https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/request.dev.bundle.js, tag=🌤 WeatherKit.api.v1.airQualityScale.request, argument={{{scriptParams}}}
 http-request ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=[^&#]*-[0-9]{9}(?:&|$) script-path=https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/request.dev.bundle.js, tag=🌤 WeatherKit.api.v1.weatherAlerts.html.request, argument={{{scriptParams}}}
@@ -28,9 +29,10 @@ http-request ^https?:\/\/weatherkit\.apple\.com\/api\/v3\/weather\/ script-path=
 http-response ^https?:\/\/weatherkit\.apple\.com\/api\/v2\/weather\/ requires-body=1, binary-body-mode=1, script-path=https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/response.dev.bundle.js, tag=🌤 WeatherKit.api.v2.weather.response, argument={{{scriptParams}}}
 http-response ^https?:\/\/weatherkit\.apple\.com\/api\/v3\/weather\/ requires-body=1, binary-body-mode=1, script-path=https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/response.dev.bundle.js, tag=🌤 WeatherKit.api.v3.weather.response, argument={{{scriptParams}}}
 
-[URL Rewrite]
+[Rewrite]
+response if ${url} ~= /^https:\/\/nsringo\.github\.io\/api\/WeatherKit(?:\?.*)?$/i then response.body.mock_file("json", "https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/iRingo.WeatherKit.dev.PreferencePanes.json", 200) | response.header.add(["X-PreferencePanes-Version", "Cache-Control"], ["{{version}}", "no-store"])
 ^https?:\/\/www\.qweather\.com\/{1,2}severe-weather\/([^/?#]+)\.html\?from=AppleWeatherService$ https://weatherkit.apple.com/alertDetails/index.html?ids=$1&lang=zh-CN&party=qweather 302
 ^https?:\/\/www\.qweather\.com\/en\/severe-weather\/([^/?#]+)\.html\?from=AppleWeatherService$ https://weatherkit.apple.com/alertDetails/index.html?ids=$1&lang=en-US&party=qweather 302
 
 [MITM]
-hostname = weatherkit.apple.com, www.qweather.com, *api.qweather.com, api.caiyunapp.com, *.waqi.info
+hostname = weatherkit.apple.com, www.qweather.com, *api.qweather.com, api.caiyunapp.com, *.waqi.info, nsringo.github.io

@@ -4,7 +4,7 @@ desc: |-
   {{#each (split (@package 'description') "\n")}}
   {{{this}}}
   {{/each}}
-openUrl: "{{@package 'openUrl'}}.beta"
+openUrl: "{{@package 'openUrl'}}"
 author: |-
   {{#each (@package 'contributors')}}
   {{this}}
@@ -13,7 +13,7 @@ homepage: "{{@package 'homepage'}}"
 icon: "{{@package 'icon'}}"
 category: "{{@package 'organizationName'}}"
 date: "{{now "yyyy-MM-dd HH:mm:ss"}}"
-version: "dev"
+version: "{{version}}"
 
 rules:
   - DOMAIN,weather-analytics-events.apple.com,REJECT-DROP
@@ -23,8 +23,18 @@ rules:
 
 http:
   mitm:
+    - "nsringo.github.io"
     - "weatherkit.apple.com"
   script:
+    - match: ^https:\/\/nsringo\.github\.io\/api\/(?:get|set|delete)(?:\?.*)?$
+      name: PreferencePanes.API
+      type: request
+      require-body: true
+      max-size: 65536
+    - match: ^https:\/\/nsringo\.github\.io\/api\/WeatherKit(?:\?.*)?$
+      name: 🌤 WeatherKit.Config
+      type: request
+      require-body: false
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/availability\/
       name: WeatherKit.api.v1.availability.response
       type: response
@@ -64,6 +74,12 @@ http:
       argument:
 
 script-providers:
+  PreferencePanes.API:
+    url: https://github.com/NSNanoCat/PreferencePanes/releases/latest/download/api.js
+    interval: 86400
+  🌤 WeatherKit.Config:
+    url: https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/config.dev.bundle.js
+    interval: 86400
   WeatherKit.api.v1.availability.response:
     url: https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/response.dev.bundle.js
     interval: 86400

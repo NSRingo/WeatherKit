@@ -13,6 +13,7 @@ export const output = {
         path: "./dist/iRingo.WeatherKit.lpx",
     },
     customItems: [
+        { path: "./dist/iRingo.WeatherKit.srmodule", template: "./template/shadowrocket.handlebars" },
         {
             path: "./dist/iRingo.WeatherKit.snippet",
             template: "./template/quantumultx.handlebars",

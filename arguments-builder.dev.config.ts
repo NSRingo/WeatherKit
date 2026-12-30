@@ -8,12 +8,14 @@ export default defineConfig({
         surge: {
             path: "./dist/iRingo.WeatherKit.dev.sgmodule",
             template: "./template/surge.dev.handlebars",
+            transformEgern: { enable: true, path: "./dist/iRingo.WeatherKit.dev.yaml" },
         },
         loon: {
-            path: "./dist/iRingo.WeatherKit.dev.plugin",
+            path: "./dist/iRingo.WeatherKit.dev.lpx",
             template: "./template/loon.dev.handlebars",
         },
         customItems: [
+            { path: "./dist/iRingo.WeatherKit.dev.srmodule", template: "./template/shadowrocket.dev.handlebars" },
             {
                 path: "./dist/iRingo.WeatherKit.dev.snippet",
                 template: "./template/quantumultx.dev.handlebars",

@@ -13,7 +13,6 @@ const weatherAlertsCoordinatePattern = String.raw`^https?:\/\/weatherkit\.apple\
 const weatherAlertsPageHandlerPattern = String.raw`^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=${qWeatherPageIdentifierPattern}(?:&|$)`;
 const weatherAlertsCoordinateHandlerPattern = String.raw`^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=${qWeatherCoordinatePattern}(?:&|$)`;
 const mergedWeatherAlertsIdentifierPattern = `(?:${qWeatherPageIdentifierPattern}|${qWeatherCoordinatePattern})`;
-const weatherAlertsRewriteComment = "# 🌤 WeatherKit.api.v1.weatherAlerts.response";
 const unsafeOpenEndedQuantifier = "{6" + ",}";
 const completedAlertFeatureDescription = "5.修改天气预警数据";
 const hhhContributor = "hhh2210[https://github.com/hhh2210]";
@@ -27,7 +26,8 @@ test("all Rewrite modules hook WeatherAlert data without QWeather page redirects
         assert.ok(content.includes(completedAlertFeatureDescription), filename);
         assert.ok(content.includes(hhhContributor), filename);
         assert.ok(!content.includes(unsafeOpenEndedQuantifier), filename);
-        assert.ok(content.includes(weatherAlertsRewriteComment), filename);
+        for (const route of [String.raw`api\/v1\/airQualityScale\/`, String.raw`api\/v3\/weather\/`]) assert.ok(content.includes(route), filename);
+        assert.doesNotMatch(content, /openUrl|open_url|PreferencePanes/);
         assert.ok(!content.includes("Apple 官方预警页面的 QWeather 数据"), filename);
         assert.ok(!content.includes("QWeather data for the official Apple alert page"), filename);
         assert.doesNotMatch(content, /alertDetails\.index\.response/, filename);
@@ -87,7 +87,7 @@ test("Egern keeps the API hook without QWeather page redirects", async () => {
 });
 
 test("script module templates hook Apple weatherAlerts without QWeather page redirects", async () => {
-    const templates = ["surge.handlebars", "loon.handlebars", "quantumultx.handlebars", "stash.handlebars"];
+    const templates = ["shadowrocket.handlebars", "surge.handlebars", "loon.handlebars", "quantumultx.handlebars", "stash.handlebars"];
     for (const filename of templates) {
         const content = await readFile(new URL(`../template/${filename}`, import.meta.url), "utf8");
         assert.ok(content.includes(weatherAlertsPageHandlerPattern), filename);
@@ -190,7 +190,7 @@ test("dev templates retain weather alerts and provider rules", async () => {
 
     const [surge, loon, quantumultX, stash] = templates;
     for (const template of [surge, loon]) {
-        assert.match(template, /^\[URL Rewrite\]$/m);
+        assert.match(template, template === loon ? /^\[Rewrite\]$/m : /^\[URL Rewrite\]$/m);
         assert.match(template, /www\\\.qweather\\\.com\\\/\{1,2\}severe-weather/);
         assert.match(template, /www\\\.qweather\\\.com\\\/en\\\/severe-weather/);
         assert.match(template, /weatherkit\.apple\.com, www\.qweather\.com, \*api\.qweather\.com, api\.caiyunapp\.com, \*\.waqi\.info/);
