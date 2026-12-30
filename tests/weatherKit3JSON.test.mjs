@@ -194,3 +194,14 @@ test("malformed/error/oversized JSON responses are returned untouched without pr
     ];
     for (const input of cases) assert.equal(await Response(request(), input), input);
 });
+
+test("JSON response passes the actual version and format to the provider", async t => {
+    const versions = [];
+    t.mock.method(ColorfulClouds.prototype, "CurrentWeather", async function () {
+        versions.push([this.version, this.format]);
+        return { metadata: { providerName: "彩云天气" }, temperature: 27 };
+    });
+    const output = JSON.parse((await Response(request("currentWeather"), response())).body);
+    assert.deepEqual(versions, [["v3", "json"]]);
+    assert.match(output.currentWeather.metadata.providerLogo, /\/v3\//);
+});

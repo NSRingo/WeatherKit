@@ -45,26 +45,26 @@ test("未知 ConditionType 隔离整个产品，避免被 FlatBuffer 默认成 C
 });
 
 test("未知 provider 天气代码不生成覆盖字段，已知降雨映射按目标版本生成", () => {
-    assert.deepEqual(Weather.ConvertWeatherCodeField("PROVIDER_FUTURE_VALUE"), {});
-    assert.deepEqual(Weather.ConvertWeatherCodeField("PROVIDER_FUTURE_VALUE", "v3"), {});
-    assert.deepEqual(Weather.ConvertWeatherCodeField("中雨"), { conditionCode: "RAIN" });
-    assert.deepEqual(Weather.ConvertWeatherCodeField("中雨", "v2"), { conditionCode: "RAIN" });
-    assert.deepEqual(Weather.ConvertWeatherCodeField("中雨", "v3"), { conditionCode: ["RAIN"] });
+    assert.deepEqual(Weather.ConvertWeatherCodeField("PROVIDER_FUTURE_VALUE", "v2", "flatbuffer"), {});
+    assert.deepEqual(Weather.ConvertWeatherCodeField("PROVIDER_FUTURE_VALUE", "v3", "flatbuffer"), {});
+    assert.deepEqual(Weather.ConvertWeatherCodeField("中雨", "v3", "json"), { conditionCode: "RAIN" });
+    assert.deepEqual(Weather.ConvertWeatherCodeField("中雨", "v2", "flatbuffer"), { conditionCode: "RAIN" });
+    assert.deepEqual(Weather.ConvertWeatherCodeField("中雨", "v3", "flatbuffer"), { conditionCode: ["RAIN"] });
 
     const apple = [{ forecastStart: BASE_TIME, conditionCode: "CLOUDY" }];
-    const provider = [{ forecastStart: BASE_TIME, ...Weather.ConvertWeatherCodeField("PROVIDER_FUTURE_VALUE") }];
+    const provider = [{ forecastStart: BASE_TIME, ...Weather.ConvertWeatherCodeField("PROVIDER_FUTURE_VALUE", "v2", "flatbuffer") }];
     Weather.mergeForecast(apple, provider);
     assert.equal(apple[0].conditionCode, "CLOUDY");
 });
 
 test("降水量按目标版本生成标量或完整范围", () => {
-    assert.equal(Weather.ConvertPrecipitationAmount(1.25), 1.25);
-    assert.equal(Weather.ConvertPrecipitationAmount(1.25, "v2"), 1.25);
-    assert.deepEqual(Weather.ConvertPrecipitationAmount(1.25, "v3"), { expected: 1.25, minimum: 1.25, maximum: 1.25 });
-    assert.deepEqual(Weather.ConvertPrecipitationAmount(0, "v3"), { expected: 0, minimum: 0, maximum: 0 });
-    assert.equal(Weather.ConvertPrecipitationAmount(undefined, "v3"), undefined);
-    assert.ok(Number.isNaN(Weather.ConvertPrecipitationAmount(Number.NaN, "v3")));
-    assert.equal(Weather.ConvertPrecipitationAmount(Number.POSITIVE_INFINITY, "v3"), Number.POSITIVE_INFINITY);
+    assert.equal(Weather.ConvertPrecipitationAmount(1.25, "v3", "json"), 1.25);
+    assert.equal(Weather.ConvertPrecipitationAmount(1.25, "v2", "flatbuffer"), 1.25);
+    assert.deepEqual(Weather.ConvertPrecipitationAmount(1.25, "v3", "flatbuffer"), { expected: 1.25, minimum: 1.25, maximum: 1.25 });
+    assert.deepEqual(Weather.ConvertPrecipitationAmount(0, "v3", "flatbuffer"), { expected: 0, minimum: 0, maximum: 0 });
+    assert.equal(Weather.ConvertPrecipitationAmount(undefined, "v3", "flatbuffer"), undefined);
+    assert.ok(Number.isNaN(Weather.ConvertPrecipitationAmount(Number.NaN, "v3", "flatbuffer")));
+    assert.equal(Weather.ConvertPrecipitationAmount(Number.POSITIVE_INFINITY, "v3", "flatbuffer"), Number.POSITIVE_INFINITY);
 });
 
 function makeNextHour(description, precipitationIntensity = 1) {
@@ -74,8 +74,8 @@ function makeNextHour(description, precipitationIntensity = 1) {
         startTime: BASE_TIME + index * 60,
     }));
     const normalized = ForecastNextHour.Minute(minutes, description);
-    const summaries = ForecastNextHour.Summary(normalized);
-    return { conditions: ForecastNextHour.Condition(summaries), summaries };
+    const summaries = ForecastNextHour.Summary(normalized, "v2", "flatbuffer");
+    return { conditions: ForecastNextHour.Condition(summaries, "v2"), summaries };
 }
 
 function makeCondition(condition, startTime) {

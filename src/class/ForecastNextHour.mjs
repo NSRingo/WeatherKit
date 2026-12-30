@@ -1,5 +1,6 @@
 import { Console } from "@nsnanocat/util";
 import { WK2, WK3 } from "@nsringo/weatherkit";
+import Weather from "./Weather.mjs";
 
 export default class ForecastNextHour {
     Name = "ForecastNextHour";
@@ -186,10 +187,11 @@ export default class ForecastNextHour {
      * 按协议版本生成降水类型，末段统一省略结束时间。
      * Use version-specific precipitation types and omit the final segment's end time.
      * @param {Array} minutes - 分钟数组 / Minutes array.
-     * @param {"v2"|"v3"} [version="v2"] - 目标协议版本 / Target protocol version.
+     * @param {"v2"|"v3"} version - 目标协议版本 / Target protocol version.
+     * @param {"flatbuffer"|"json"} format - 响应格式 / Response format.
      * @returns {Array} 摘要数组 / Summary array.
      */
-    static Summary(minutes = [], version = "v2") {
+    static Summary(minutes, version, format) {
         Console.info("☑️ Summary");
         const Summaries = [];
         const Summary = {
@@ -209,16 +211,7 @@ export default class ForecastNextHour {
             switch (i) {
                 case 0: // 第一个
                     Summary.startTime = minute.startTime;
-                    // condition 只关心降水类型，不关心具体强弱描述；形态按目标版本分流：v2 标量，v3 数组（枚举向量）
-                    switch (version) {
-                        case "v3":
-                            Summary.condition = [minute.summaryCondition];
-                            break;
-                        case "v2":
-                        default:
-                            Summary.condition = minute.summaryCondition;
-                            break;
-                    }
+                    Summary.condition = Weather.ConditionValue(minute.summaryCondition, version, format);
                     Summary.precipitationChance = minute.precipitationChance;
                     Summary.precipitationIntensity = minute.precipitationIntensity;
                     //Summary.beginCondition = minute.condition;
@@ -243,16 +236,7 @@ export default class ForecastNextHour {
 
                         // 开始新的summary
                         Summary.startTime = minute.startTime;
-                        // condition 只关心降水类型，不关心具体强弱描述；形态按目标版本分流：v2 标量，v3 数组（枚举向量）
-                        switch (version) {
-                            case "v3":
-                                Summary.condition = [minute.summaryCondition];
-                                break;
-                            case "v2":
-                            default:
-                                Summary.condition = minute.summaryCondition;
-                                break;
-                        }
+                        Summary.condition = Weather.ConditionValue(minute.summaryCondition, version, format);
                         Summary.precipitationChance = minute.precipitationChance;
                         Summary.precipitationIntensity = minute.precipitationIntensity;
                         //Summary.beginCondition = minute.condition;
@@ -273,7 +257,7 @@ export default class ForecastNextHour {
         return Summaries;
     }
 
-    static Condition(summaries = [], version = "v2") {
+    static Condition(summaries, version) {
         Console.info("☑️ Condition");
         const Conditions = [];
         // 先通过 summaries 定基调
@@ -529,16 +513,17 @@ export default class ForecastNextHour {
                 break;
             }
         }
-        // 使用目标协议的枚举，避免 WK2 缺少的成员被误用于过滤 WK3。
+        // 按目标协议校验枚举，JSON 与 FlatBuffer 共用版本定义。
         let conditionType;
         switch (version) {
             case "v3":
                 conditionType = WK3.ConditionType;
                 break;
             case "v2":
-            default:
                 conditionType = WK2.ConditionType;
                 break;
+            default:
+                throw new RangeError(`Unsupported WeatherKit version: ${version}`);
         }
         const safeConditions = Conditions.filter(condition => {
             const supported = [condition.beginCondition, condition.endCondition].every(value => typeof conditionType[value] === "number");

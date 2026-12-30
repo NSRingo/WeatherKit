@@ -43,6 +43,7 @@ const parameters = {
     latitude: 22.537,
     longitude: 113.899,
     version: "v2",
+    format: "flatbuffer",
 };
 
 test("providerNameToLogo owns empty, Apple, and default-version handling", () => {
@@ -230,7 +231,7 @@ test("QWeather serializes provider updateTime as reportedTime in every forecast 
 
 test("QWeather coordinates from a WK3 weather URL survive forecast encoding", async () => {
     const parsed = parseWeatherKitURL(new URL("https://weatherkit.apple.com/api/v3/weather/zh-Hans/-30.75/119.25?country=CN"));
-    const provider = new QWeather(parsed, "token");
+    const provider = new QWeather({ ...parsed, format: "flatbuffer" }, "token");
     const products = [
         ["CurrentWeatherData", await provider.WeatherNow()],
         ["DailyForecastData", await provider.Daily(10)],
@@ -480,3 +481,15 @@ const qWeatherMinutely = {
     summary: "未来一小时有小雨",
     updateTime: "2026-07-16T08:00:37+08:00",
 };
+
+test("WK3 JSON uses scalar values and the v3 logo for both providers", async () => {
+    for (const Provider of [ColorfulClouds, QWeather]) {
+        const provider = new Provider({ ...parameters, version: "v3", format: "json" }, "token");
+        const nextHour = await provider.Minutely();
+        assert.equal(typeof nextHour.summary[0].condition, "string");
+        assert.match(nextHour.metadata.providerLogo, /\/v3\//);
+        const hourly = Provider === QWeather ? await provider.Hourly(24) : await provider.ForecastHourly(1);
+        assert.equal(typeof hourly.hours[0].conditionCode, "string");
+        assert.equal(typeof hourly.hours[0].precipitationAmount, "number");
+    }
+});

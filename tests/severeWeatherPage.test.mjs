@@ -560,7 +560,7 @@ test("ColorfulClouds reuses its realtime cache and standardizes v2.6 alerts", as
             ["ja", "ja"],
             ["de", "zh_CN"],
         ].entries()) {
-            const colorfulClouds = new ColorfulClouds({ country: "CN", language: weatherKitLanguage, latitude: "39.976", longitude: "116.3176" }, "test-token");
+            const colorfulClouds = new ColorfulClouds({ version: "v2", format: "flatbuffer", country: "CN", language: weatherKitLanguage, latitude: "39.976", longitude: "116.3176" }, "test-token");
             await colorfulClouds.CurrentWeather();
             extracted = await colorfulClouds.WeatherAlert();
 

@@ -111,7 +111,7 @@ test("Condition preserves every existing one-to-four segment output", () => {
     for (const [pattern, specs] of cases) {
         const summaries = makeSummaries(pattern);
         const expected = materializeConditions(summaries, specs);
-        assert.deepEqual(ForecastNextHour.Condition(summaries), expected, pattern);
+        assert.deepEqual(ForecastNextHour.Condition(summaries, "v2"), expected, pattern);
         assert.deepEqual(ForecastNextHour.Condition(summaries, "v3"), expected, pattern);
     }
 });
@@ -121,7 +121,7 @@ test("Condition leaves patterns outside the eight original switch cases without 
         for (let length = 5; length <= 10; length++) {
             const pattern = Array.from({ length }, (_, index) => (index % 2 === 0 ? first : first === "C" ? "R" : "C")).join("");
             const summaries = makeSummaries(pattern);
-            assert.deepEqual(ForecastNextHour.Condition(summaries), [], pattern);
+            assert.deepEqual(ForecastNextHour.Condition(summaries, "v2"), [], pattern);
             assert.deepEqual(ForecastNextHour.Condition(summaries, "v3"), [], pattern);
         }
     }
@@ -138,8 +138,8 @@ test("Six intermittent segments retain the minutes and summaries without a match
     });
 
     const normalized = ForecastNextHour.Minute(minutes, "未来两小时有间歇性小雨");
-    const summaries = ForecastNextHour.Summary(normalized);
-    const conditions = ForecastNextHour.Condition(summaries);
+    const summaries = ForecastNextHour.Summary(normalized, "v2", "flatbuffer");
+    const conditions = ForecastNextHour.Condition(summaries, "v2");
 
     assert.deepEqual(
         summaries.map(summary => summary.clear),
@@ -158,7 +158,7 @@ test("Summary uses the original 71-point window and leaves the final interval op
     const minutes = ForecastNextHour.Minute(points, "持续降雨");
     assert.equal(minutes.length, 85);
     for (const version of ["v2", "v3"]) {
-        const summaries = ForecastNextHour.Summary(minutes, version);
+        const summaries = ForecastNextHour.Summary(minutes, version, "flatbuffer");
         assert.equal(summaries.length, 1);
         assert.equal(summaries[0].endTime, undefined);
         const conditions = ForecastNextHour.Condition(summaries, version);
@@ -169,8 +169,8 @@ test("Summary uses the original 71-point window and leaves the final interval op
 });
 
 test("Condition preserves empty output for missing or unsupported non-alternating summaries", () => {
-    assert.deepEqual(ForecastNextHour.Condition([]), []);
-    assert.deepEqual(ForecastNextHour.Condition(makeSummaries("RRC")), []);
+    assert.deepEqual(ForecastNextHour.Condition([], "v2"), []);
+    assert.deepEqual(ForecastNextHour.Condition(makeSummaries("RRC"), "v2"), []);
 });
 
 function makeSummaries(pattern) {
