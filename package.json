@@ -41,8 +41,8 @@
         "deploy:workers": "npx wrangler deploy --minify -c wrangler.workers.jsonc",
         "deploy:vercel": "npx vercel deploy --prod",
         "build": "BUILD_VERSION=${BUILD_VERSION:-0.0.0-local} rollup -c",
-        "build:dev": "BUILD_VERSION=dev.$(git rev-parse --short=7 HEAD) rollup -c rollup.dev.config.mjs",
-        "build:dev-args": "BUILD_VERSION=dev.$(git rev-parse --short=7 HEAD) arguments-builder build -c arguments-builder.dev.config.ts && node scripts/prepare-preference-panes.mjs --dev",
+        "build:dev": "BUILD_VERSION=${BUILD_VERSION:-dev.$(git rev-parse --short=7 HEAD)} rollup -c rollup.dev.config.mjs",
+        "build:dev-args": "BUILD_VERSION=${BUILD_VERSION:-dev.$(git rev-parse --short=7 HEAD)} arguments-builder build -c arguments-builder.dev.config.ts && node scripts/prepare-preference-panes.mjs --dev",
         "build:release-args": "BUILD_VERSION=${BUILD_VERSION:-0.0.0-local} arguments-builder build -c arguments-builder.release.config.ts",
         "build:full-args": "arguments-builder boxjs -c arguments-builder.full.config.ts && node scripts/prepare-preference-panes.mjs",
         "build:args:rewrite": "arguments-builder build --config arguments-builder.rewrite.config.ts",
@@ -50,7 +50,8 @@
         "dts": "arguments-builder dts -c arguments-builder.full.config.ts",
         "update": "npm update --save",
         "clean": "node --input-type=module -e 'import { rm } from \"node:fs/promises\"; await rm(\"dist\", { recursive: true, force: true });'",
-        "test": "node --test tests/*.test.mjs"
+        "test": "node --test tests/*.test.mjs",
+        "verify:artifacts": "node scripts/verify-artifacts.mjs"
     },
     "browserslist": [
         "iOS >= 18"
