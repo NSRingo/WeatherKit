@@ -38,13 +38,27 @@ for (const ext of modules) {
     assert.ok(source.includes("https://nsringo.github.io/preferences/"), name);
     assert.ok(source.includes("https://github.com/NSNanoCat/PreferencePanes/releases/latest/download/api.js"), name);
     assert.match(source, /(?:hostname = .*|^\s*-\s*["']?)nsringo\.github\.io/m, name);
-    if (config === panel) assert.ok(source.includes("X-PreferencePanes-Version") && source.includes(version), name);
-    for (const route of ["api/v1/airQualityScale/", "api/v2/weather/", "api/v3/weather/", "api/v1/weatherAlerts"]) assert.ok(source.replaceAll("\\/", "/").includes(route), `${name}: ${route}`);
+    if (config === panel) {
+        const header = source.split("\n").find(line => line.includes("X-PreferencePanes-Version"));
+        assert.ok(header?.includes(version), name);
+    }
+    if (ext === "sgmodule") assert.match(source, /Storage:"PersistentStore"/);
+    if (ext === "lpx") assert.match(source, /Storage = select,"PersistentStore"/);
+    if (ext === "yaml") assert.match(source, /Storage: PersistentStore/);
+    const rules = source.replaceAll("\\/", "/");
+    for (const route of ["api/v1/airQualityScale/", "api/v2/weather/", "api/v3/weather/", "api/v1/weatherAlerts"]) assert.ok(rules.includes(route), `${name}: ${route}`);
     const lines = source.split("\n").filter(line => line.includes(String.raw`nsringo\.github\.io\/api\/`));
     assert.equal(lines.length, 2, name);
     for (const route of ["WeatherKit", "(?:get|set|delete)"]) {
         const pattern = String.raw`^https:\/\/nsringo\.github\.io\/api\/${route}(?:\?.*)?$`;
-        assert.equal(lines.filter(line => line.includes(pattern)).length, 1, name);
+        const line = lines.filter(line => line.includes(pattern));
+        assert.equal(line.length, 1, name);
+        const regex = new RegExp(pattern);
+        for (const endpoint of ["WeatherKit", "get", "set", "delete", "TVKit", "WeatherKit/", "get/"]) {
+            const matches = route === "WeatherKit" ? endpoint === route : ["get", "set", "delete"].includes(endpoint);
+            assert.equal(regex.test(`https://nsringo.github.io/api/${endpoint}?version=1`), matches, name);
+        }
+        for (const [url] of source.matchAll(/https:\/\/[^\s"',)]+/g)) assert.equal(regex.test(url), false, url);
     }
     const storage = lines.find(line => line.includes("get|set|delete"));
     if (ext === "snippet") assert.match(storage, /url script-analyze-echo-response/);
