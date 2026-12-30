@@ -26,14 +26,15 @@ globalThis.$httpClient = {
     },
 };
 
-const [{ default: ColorfulClouds }, { default: QWeather }, { default: WeatherKit2 }, { default: parseWeatherKitURL }, { default: providerNameToLogo }, { Console }] = await Promise.all([
+const [{ default: ColorfulClouds }, { default: QWeather }, { default: WeatherKit }, { default: parseWeatherKitURL }, { default: providerNameToLogo }, { Console }] = await Promise.all([
     import("../src/class/ColorfulClouds.mjs"),
     import("../src/class/QWeather.mjs"),
-    import("../src/class/WeatherKit2.mjs"),
+    import("../src/class/WeatherKit.mjs"),
     import("../src/function/parseWeatherKitURL.mjs"),
     import("../src/function/providerNameToLogo.mjs"),
     import("@nsnanocat/util"),
 ]);
+const WeatherKit2 = WeatherKit.getProcessor("v2");
 Console.logLevel = "OFF";
 
 const parameters = {
@@ -181,8 +182,8 @@ test("WK2 and WK3 omit open end times and preserve the time when rain stops", as
     assert.deepEqual(stopping.summary.map(segment => segment.endTime), [stop, undefined]);
     assert.deepEqual(stopping.condition.map(segment => segment.endTime), [stop, undefined]);
     const wk2Stopping = roundTrip("forecastNextHour", await wk2Provider.Minutely());
-    assert.deepEqual(wk2Stopping.summary.map(segment => segment.endTime), [stop, null]);
-    assert.deepEqual(wk2Stopping.condition.map(segment => segment.endTime), [stop, null]);
+    assert.deepEqual(wk2Stopping.summary.map(segment => segment.endTime), [stop, undefined]);
+    assert.deepEqual(wk2Stopping.condition.map(segment => segment.endTime), [stop, undefined]);
 });
 
 test("WK2 and WK3 providers preserve FLURRIES and HAIL with version-specific summary types", async t => {
@@ -200,7 +201,7 @@ test("WK2 and WK3 providers preserve FLURRIES and HAIL with version-specific sum
         assert.equal(wk2.condition.length, 1);
         assert.equal(wk2.condition[0].beginCondition, condition);
         assert.equal(wk2.condition[0].endCondition, condition);
-        assert.equal(wk2.condition[0].endTime, null);
+        assert.equal(wk2.condition[0].endTime, undefined);
 
         const provider = new Provider({ ...parameters, version: "v3" }, "token");
         const forecast = roundTripWK3("NextHourForecastData", await provider.Minutely());
@@ -301,7 +302,7 @@ test("WK2 保留小时降雪强度和降雪量、可空字段及新增子表", (
     assert.deepEqual(alert.eventTexts, eventTexts);
     assert.deepEqual(alert.responses, ["NONE", "ASSESS", "ALL_CLEAR"]);
     assert.equal(alert.eventOnsetTime, 0);
-    assert.equal(alert.eventEndTime, null);
+    assert.equal("eventEndTime" in alert, false);
     const comparison = roundTrip("historicalComparisons", { comparisons: [{ condition: "UVI", baselineType: "MEAN" }] }).comparisons[0];
     assert.equal(comparison.condition, "UVI");
     assert.equal(comparison.baselineType, "MEAN");

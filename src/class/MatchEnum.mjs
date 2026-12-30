@@ -20,6 +20,7 @@ export default class MatchEnum {
         this.request = globalThis.$request;
         this.json = {};
         this.proto = proto;
+        this.version = version;
         switch (version) {
             case "v3":
                 this.enumTypes = WK3;
@@ -74,9 +75,18 @@ export default class MatchEnum {
         const protoTime = this.proto?.currentWeather?.metadata?.reportedTime;
         const jsonValue = this.json?.currentWeather?.conditionCode;
         const protoValue = this.proto?.currentWeather?.conditionCode;
-        const protoEnumIndex = this.enumTypes.WeatherCondition[protoValue];
-        if (jsonValue !== protoValue) {
-            $notification.post("WeatherCondition", "", `reportedTime: ${jsonTime}-${protoTime}\njson: ${jsonValue}\nproto: ${protoEnumIndex}-${protoValue}`);
+        let conditionCodes;
+        const version = this.version;
+        switch (version) {
+            case "v2":
+                conditionCodes = [protoValue];
+                break;
+            case "v3":
+                conditionCodes = protoValue ?? [];
+                break;
+        }
+        if (!conditionCodes.includes(jsonValue) && (jsonValue !== undefined || protoValue !== undefined)) {
+            $notification.post("WeatherCondition", "", `reportedTime: ${jsonTime}-${protoTime}\njson: ${jsonValue}\nproto: ${protoValue}`);
         }
     }
 

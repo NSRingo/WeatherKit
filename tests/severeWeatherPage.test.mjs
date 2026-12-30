@@ -151,31 +151,29 @@ test("WeatherAlerts standardization stays provider-agnostic", async () => {
 });
 
 test("response WeatherAlert injection only selects and merges provider slot objects", async () => {
-    for (const path of ["../src/process/Response.mjs", "../src/process/Response.dev.mjs"]) {
-        const source = await readFile(new URL(path, import.meta.url), "utf8");
-        const injectWeatherAlerts = source.match(/async function InjectWeatherAlerts\([\s\S]*?(?=\n\/\*\*)/)?.[0] ?? "";
+    const path = "../src/process/Response.mjs";
+    const source = await readFile(new URL(path, import.meta.url), "utf8");
+    const injectWeatherAlerts = source.match(/async function InjectWeatherAlerts\([\s\S]*?(?=\n\/\*\*)/)?.[0] ?? "";
 
-        assert.match(source, /case "weatherAlerts": \{[\s\S]*body\.weatherAlerts = await InjectWeatherAlerts\(body\.weatherAlerts, Settings, enviroments\)/);
-        assert.match(injectWeatherAlerts, /newWeatherAlerts = await enviroments\.colorfulClouds\.WeatherAlert\(\)/);
-        assert.match(injectWeatherAlerts, /newWeatherAlerts = await enviroments\.qWeather\.WeatherAlert\(\)/);
-        assert.match(injectWeatherAlerts, /newWeatherAlerts = await enviroments\.qWeather\.WeatherAlertWeb\(weatherAlerts\?\.detailsUrl\)/);
-        assert.match(injectWeatherAlerts, /if \(newWeatherAlerts\?\.metadata\) \{[\s\S]*weatherAlerts\.metadata = \{ \.\.\.weatherAlerts\?\.metadata, \.\.\.newWeatherAlerts\.metadata \}/);
-        assert.doesNotMatch(injectWeatherAlerts, /QWeather\.(?:ParseWeatherAlertPageURL|BuildAppleAlertDetailsURL|FetchWeatherAlertPage)|attributionUrl|Console\.debug/);
-    }
+    assert.match(source, /case "weatherAlerts": \{[\s\S]*patch\.weatherAlerts = await InjectWeatherAlerts\(product, Settings, enviroments\)/);
+    assert.match(injectWeatherAlerts, /newWeatherAlerts = await enviroments\.colorfulClouds\.WeatherAlert\(\)/);
+    assert.match(injectWeatherAlerts, /newWeatherAlerts = await enviroments\.qWeather\.WeatherAlert\(\)/);
+    assert.match(injectWeatherAlerts, /newWeatherAlerts = await enviroments\.qWeather\.WeatherAlertWeb\(weatherAlerts\?\.detailsUrl\)/);
+    assert.match(injectWeatherAlerts, /if \(newWeatherAlerts\?\.metadata\) \{[\s\S]*weatherAlerts\.metadata = \{ \.\.\.weatherAlerts\?\.metadata, \.\.\.newWeatherAlerts\.metadata \}/);
+    assert.doesNotMatch(injectWeatherAlerts, /QWeather\.(?:ParseWeatherAlertPageURL|BuildAppleAlertDetailsURL|FetchWeatherAlertPage)|attributionUrl|Console\.debug/);
 });
 
 test("response provider logos are finalized inside Inject methods", async () => {
     const injectMethods = ["InjectCurrentWeather", "InjectForecastDaily", "InjectForecastHourly", "InjectForecastNextHour", "InjectWeatherAlerts"];
-    for (const path of ["../src/process/Response.mjs", "../src/process/Response.dev.mjs"]) {
-        const source = await readFile(new URL(path, import.meta.url), "utf8");
-        const topLevel = source.slice(0, source.indexOf("async function InjectCurrentWeather"));
+    const path = "../src/process/Response.mjs";
+    const source = await readFile(new URL(path, import.meta.url), "utf8");
+    const topLevel = source.slice(0, source.indexOf("async function InjectCurrentWeather"));
 
-        assert.doesNotMatch(topLevel, /\.metadata\.providerLogo\s*=/);
-        for (const [index, method] of injectMethods.entries()) {
-            const end = injectMethods[index + 1] ? source.indexOf(`async function ${injectMethods[index + 1]}`) : source.indexOf("async function InjectAirQuality");
-            const body = source.slice(source.indexOf(`async function ${method}`), end);
-            assert.match(body, /\.metadata\.providerLogo\s*\|\|=\s*providerNameToLogo\(/, `${path}: ${method}`);
-        }
+    assert.doesNotMatch(topLevel, /\.metadata\.providerLogo\s*=/);
+    for (const [index, method] of injectMethods.entries()) {
+        const end = injectMethods[index + 1] ? source.indexOf(`async function ${injectMethods[index + 1]}`) : source.indexOf("async function InjectAirQuality");
+        const body = source.slice(source.indexOf(`async function ${method}`), end);
+        assert.match(body, /\.metadata\.providerLogo\s*\|\|=\s*providerNameToLogo\(/, `${path}: ${method}`);
     }
 });
 

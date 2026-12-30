@@ -3,7 +3,8 @@ import test from "node:test";
 import { ByteBuffer } from "flatbuffers";
 import ForecastNextHour from "../src/class/ForecastNextHour.mjs";
 import Weather from "../src/class/Weather.mjs";
-import WeatherKit2 from "../src/class/WeatherKit2.mjs";
+import WeatherKit from "../src/class/WeatherKit.mjs";
+const WeatherKit2 = WeatherKit.getProcessor("v2");
 
 const BASE_TIME = 1_700_000_000;
 
@@ -29,7 +30,7 @@ test("WK2 下一小时保留小雪、冰雹及其可能降水条件", () => {
     }
 });
 
-test("WeatherKit2 编码时跳过未知 ConditionType，避免被 FlatBuffer 默认成 CLEAR", () => {
+test("未知 ConditionType 隔离整个产品，避免被 FlatBuffer 默认成 CLEAR", () => {
     const data = {
         condition: [makeCondition("FUTURE_TYPE", BASE_TIME), makeCondition("RAIN", BASE_TIME + 60)],
         forecastStart: BASE_TIME,
@@ -38,13 +39,9 @@ test("WeatherKit2 编码时跳过未知 ConditionType，避免被 FlatBuffer 默
         summary: [],
     };
 
-    const rawBody = WeatherKit2.encode(undefined, { forecastNextHour: data });
-    const decoded = WeatherKit2.decode(new ByteBuffer(rawBody), ["forecastNextHour"]);
-
-    assert.deepEqual(
-        decoded.forecastNextHour.condition.map(condition => condition.beginCondition),
-        ["RAIN"],
-    );
+    const original = WeatherKit2.encode(undefined, { forecastNextHour: { ...data, condition: [data.condition[1]] } });
+    const result = WeatherKit2.encode(new ByteBuffer(original), { forecastNextHour: data });
+    assert.deepEqual(result, original);
 });
 
 test("未知 provider 天气代码不生成覆盖字段，已知降雨映射按目标版本生成", () => {

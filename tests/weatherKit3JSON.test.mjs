@@ -5,13 +5,14 @@ globalThis.$environment = { "surge-version": "test" };
 globalThis.$persistentStore = { read: () => null, write: () => true };
 globalThis.$argument = { LogLevel: "OFF", Storage: "Argument" };
 
-const [{ Response }, { default: WeatherKit3 }, { default: ColorfulClouds }, { default: QWeather }, { FlatBufferRootProcessor }] = await Promise.all([
-    import("../src/process/Response.dev.mjs"),
-    import("../src/class/WeatherKit3.mjs"),
+const [{ Response }, { default: WeatherKit }, { default: ColorfulClouds }, { default: QWeather }, { FlatBufferRootProcessor }] = await Promise.all([
+    import("../src/process/Response.mjs"),
+    import("../src/class/WeatherKit.mjs"),
     import("../src/class/ColorfulClouds.mjs"),
     import("../src/class/QWeather.mjs"),
     import("@nsnanocat/flatbuffer-root"),
 ]);
+const WeatherKit3 = WeatherKit.getProcessor("v3");
 
 const time = 1800000000;
 const metadata = { providerName: "Apple", latitude: 22.54, longitude: 114.06, readTime: time, temporarilyUnavailable: false };

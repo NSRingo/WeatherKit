@@ -8,17 +8,17 @@ globalThis.$environment = { "surge-version": "test" };
 globalThis.$persistentStore = { read: () => null, write: () => true };
 globalThis.$argument = { LogLevel: "OFF", Storage: "Argument" };
 
-const [{ default: WeatherKit3 }, { default: ColorfulClouds }, { default: QWeather }, { default: MatchEnum }, { Response }, { Response: ResponseDev }, { Request }, { Request: RequestDev }, { Storage }] = await Promise.all([
-    import("../src/class/WeatherKit3.mjs"),
+const [{ default: WeatherKit }, { default: ColorfulClouds }, { default: QWeather }, { default: MatchEnum }, { Response }, { Request }, { Request: RequestDev }, { Storage }] = await Promise.all([
+    import("../src/class/WeatherKit.mjs"),
     import("../src/class/ColorfulClouds.mjs"),
     import("../src/class/QWeather.mjs"),
     import("../src/class/MatchEnum.mjs"),
     import("../src/process/Response.mjs"),
-    import("../src/process/Response.dev.mjs"),
     import("../src/process/Request.mjs"),
     import("../src/process/Request.dev.mjs"),
     import("@nsnanocat/util"),
 ]);
+const WeatherKit3 = WeatherKit.getProcessor("v3");
 const fixture = new Uint8Array(readFileSync(new URL("./fixtures/wk3-aq.synthetic.bin", import.meta.url)));
 const replacement = {
     metadata: { providerName: "Replacement", sourceType: "MODELED", reportedTime: 2000000000, temporarilyUnavailable: false },
@@ -63,8 +63,8 @@ function mockProvider(t) {
     t.mock.method(QWeather.prototype, "WeatherAlertWeb", async () => assert.fail("invalid alerts slot must not trigger alert injection"));
 }
 
-async function response(bytes = fixture, handler = ResponseDev) {
-    return handler(globalThis.$request, { status: 200, headers: { "Content-Type": "application/vnd.apple.flatbuffer;messageType=WK3.Weather" }, bodyBytes: bytes });
+async function response(bytes = fixture) {
+    return Response(globalThis.$request, { status: 200, headers: { "Content-Type": "application/vnd.apple.flatbuffer;messageType=WK3.Weather" }, bodyBytes: bytes });
 }
 
 test("AQ codec reads independently encoded numeric values into existing business names", () => {
@@ -297,13 +297,11 @@ test("WK3 preserves the last registered product when replacing AQ", async t => {
     ]);
     const original = WeatherKit3.decode(new ByteBuffer(input), [name]);
     assert.ok(Object.hasOwn(original, name));
-    for (const handler of [Response, ResponseDev]) {
-        const output = (await response(input, handler)).body;
-        assert.equal(WK3.Weather.getRootAsWeather(new ByteBuffer(output)).airQuality().index(), 175);
-        assert.deepEqual(WeatherKit3.decode(new ByteBuffer(output), [name]), original);
-        const shift = child(output, last) - child(input, last);
-        assert.deepEqual(output.subarray(shift, shift + input.length), input);
-    }
+    const output = (await response(input)).body;
+    assert.equal(WK3.Weather.getRootAsWeather(new ByteBuffer(output)).airQuality().index(), 175);
+    assert.deepEqual(WeatherKit3.decode(new ByteBuffer(output), [name]), original);
+    const shift = child(output, last) - child(input, last);
+    assert.deepEqual(output.subarray(shift, shift + input.length), input);
 });
 
 test("WK3 injects a physically missing nextHour product into slot 5", async t => {
@@ -387,14 +385,12 @@ test("WK3 preserves Apple AQ and writes next-hour rain when the AQ provider thro
     });
     t.mock.method(ColorfulClouds.prototype, "Minutely", async () => structuredClone(nextHourReplacement));
     const input = buildWK3([[0, buildWK3AirQuality]]);
-    for (const handler of [Response, ResponseDev]) {
-        const output = (await response(input, handler)).body;
-        const weather = WK3.Weather.getRootAsWeather(new ByteBuffer(output));
-        assert.equal(weather.airQuality().index(), 60);
-        assert.equal(weather.airQuality().metadata().providerName(), "Synthetic");
-        assert.equal(weather.forecastNextHour().minutesLength(), 3);
-    }
-    assert.equal(aq.mock.callCount(), 2);
+    const output = (await response(input)).body;
+    const weather = WK3.Weather.getRootAsWeather(new ByteBuffer(output));
+    assert.equal(weather.airQuality().index(), 60);
+    assert.equal(weather.airQuality().metadata().providerName(), "Synthetic");
+    assert.equal(weather.forecastNextHour().minutesLength(), 3);
+    assert.equal(aq.mock.callCount(), 1);
 });
 
 test("WK3 skips a failed AQ slot but still merges alerts", async t => {
