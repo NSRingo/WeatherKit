@@ -1,4 +1,4 @@
-import { defineConfig } from "@iringo/arguments-builder";
+import { defineConfig } from "@nsnanocat/arguments-builder";
 
 const endpoint = {
 	key: "endpoint",

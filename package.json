@@ -43,7 +43,6 @@
         "build": "rollup -c",
         "build:dev": "rollup -c rollup.dev.config.mjs",
         "build:dev-args": "arguments-builder build -c arguments-builder.dev.config.ts",
-        "sgmoudle:dev": "sgmoudle dev",
         "build:release-args": "arguments-builder build -c arguments-builder.release.config.ts",
         "build:full-args": "arguments-builder boxjs -c arguments-builder.full.config.ts",
         "build:args:rewrite": "arguments-builder build --config arguments-builder.rewrite.config.ts",
@@ -56,8 +55,7 @@
     ],
     "devDependencies": {
         "@biomejs/biome": "2.1.4",
-        "@iringo/arguments-builder": "^1.8.5",
-        "@iringo/sgmoudle-tools": "^1.2.2",
+        "@nsnanocat/arguments-builder": "^1.8.7",
         "@rollup/plugin-alias": "^5.1.1",
         "@rollup/plugin-node-resolve": "^16.0.3",
         "@rollup/plugin-terser": "^1.0.0",
@@ -67,7 +65,7 @@
     },
     "dependencies": {
         "@nsnanocat/flatbuffer-root": "^1.1.0",
-        "@nsnanocat/util": "^2.7.5",
+        "@nsnanocat/util": "^2.7.8",
         "@nsringo/weatherkit": "^3.0.0",
         "fetch-cookie": "^3.2.0",
         "flatbuffers": "^24.12.23",
@@ -75,7 +73,7 @@
         "node-fetch": "^3.3.2"
     },
     "overrides": {
-        "@iringo/surge2egern": {
+        "@nsnanocat/surge2egern": {
             "puppeteer": "25.7.0"
         }
     }

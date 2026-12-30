@@ -1,5 +1,5 @@
-import { defineConfig } from "@iringo/arguments-builder";
-import { airQuality, api, calculate, dataSets, logLevel, nextHour, output, storage, weather, weatherAlerts } from "./arguments-builder.full.config";
+import { defineConfig } from "@nsnanocat/arguments-builder";
+import { airQuality, api, calculate, dataSets, logLevel, nextHour, output, storage, weather, weatherAlerts } from "./arguments-builder.full.config.ts";
 
 export default defineConfig({
     output: output,

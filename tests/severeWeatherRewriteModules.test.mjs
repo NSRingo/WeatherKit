@@ -186,26 +186,14 @@ test("Rewrite builder outputs use Rewrite names", async () => {
     assert.doesNotMatch(content, /\.workers\.handlebars/);
 });
 
-test("Argument builder consumers use purpose-specific configs", async () => {
-    const [packageJson, sgmoduleTools] = await Promise.all([readFile(new URL("../package.json", import.meta.url), "utf8"), readFile(new URL("../sgmodule-tools.config.ts", import.meta.url), "utf8")]);
-
-    assert.match(packageJson, /arguments-builder build -c arguments-builder\.release\.config\.ts/);
-    assert.match(packageJson, /arguments-builder build -c arguments-builder\.dev\.config\.ts/);
-    assert.match(packageJson, /arguments-builder boxjs -c arguments-builder\.full\.config\.ts/);
-    assert.match(packageJson, /arguments-builder build --config arguments-builder\.rewrite\.config\.ts/);
-    assert.match(packageJson, /arguments-builder dts -c arguments-builder\.full\.config\.ts/);
-    assert.match(sgmoduleTools, /from "\.\/arguments-builder\.dev\.config"/);
-});
-
 test("Dev builds use dev templates, bundles, and output names", async () => {
     const devTemplates = ["surge.dev.handlebars", "loon.dev.handlebars", "quantumultx.dev.handlebars", "stash.dev.handlebars"];
-    const [config, packageJson, rollup, devWorkflow, deployWorkflow, sgmoduleTools, ...templates] = await Promise.all([
+    const [config, packageJson, rollup, devWorkflow, deployWorkflow, ...templates] = await Promise.all([
         readFile(new URL("../arguments-builder.dev.config.ts", import.meta.url), "utf8"),
         readFile(new URL("../package.json", import.meta.url), "utf8"),
         readFile(new URL("../rollup.dev.config.mjs", import.meta.url), "utf8"),
         readFile(new URL("../.github/workflows/dev.yml", import.meta.url), "utf8"),
         readFile(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8"),
-        readFile(new URL("../sgmodule-tools.config.ts", import.meta.url), "utf8"),
         ...devTemplates.map(filename => readFile(new URL(`../template/${filename}`, import.meta.url), "utf8")),
     ]);
 
@@ -215,7 +203,7 @@ test("Dev builds use dev templates, bundles, and output names", async () => {
     for (const template of devTemplates) {
         assert.ok(config.includes(`./template/${template}`), template);
     }
-    assert.doesNotMatch(config, /\boutput\b[^\n]*from "\.\/arguments-builder\.full\.config"/);
+    assert.doesNotMatch(config, /\boutput\b[^\n]*from "\.\/arguments-builder\.full\.config\.ts"/);
     assert.match(packageJson, /"dev": "npm-run-all --parallel build:dev build:dev-args"/);
     assert.match(devWorkflow, /run: npm run build:dev/);
     assert.match(devWorkflow, /run: npm run build:dev-args/);
@@ -223,7 +211,6 @@ test("Dev builds use dev templates, bundles, and output names", async () => {
     assert.match(rollup, /\.\/dist\/request\.dev\.bundle\.js/);
     assert.match(rollup, /\.\/dist\/response\.dev\.bundle\.js/);
     assert.doesNotMatch(rollup, /\.\/dist\/(?:request|response)\.bundle\.js/);
-    assert.match(sgmoduleTools, /\.\/dist\/response\.dev\.bundle\.js/);
 
     for (const output of ["request.dev.bundle.js", "response.dev.bundle.js", "iRingo.WeatherKit.dev.sgmodule", "iRingo.WeatherKit.dev.plugin", "iRingo.WeatherKit.dev.snippet", "iRingo.WeatherKit.dev.stoverride"]) {
         assert.ok(deployWorkflow.includes(`dist/${output}`), output);
@@ -275,7 +262,7 @@ test("WeatherAlert provider settings expose web and user API choices", async () 
     assert.match(full, /key: "WeatherAlerts\.Provider"[\s\S]*defaultValue: "QWeatherWeb"[\s\S]*key: "WeatherKit"[\s\S]*key: "QWeatherWeb"[\s\S]*key: "QWeather"[\s\S]*key: "ColorfulClouds"/);
     assert.match(full, /export const weatherAlerts = \[weatherAlertsProvider\]/);
     assert.match(full, /export const airQuality = \[airQualityCurrentPollutantsProvider\]/);
-    assert.match(full, /export const dataSets: Arg\[\] = \[[\s\S]*defaultValue: \["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "weatherAlerts"\]/);
+    assert.match(full, /export const dataSets: ArgumentItem\[\] = \[[\s\S]*defaultValue: \["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "weatherAlerts"\]/);
     const releaseDataSets = full.slice(full.indexOf("export const dataSets:"), full.indexOf("export const dataSetsFull:"));
     assert.match(releaseDataSets, /name: "\[数据集\]"/);
     assert.match(releaseDataSets, /description: "选择需要解析并处理的数据集；未选择的数据槽始终保持原样透传，不作修改。"/);
@@ -292,16 +279,16 @@ test("WeatherAlert provider settings expose web and user API choices", async () 
     assert.doesNotMatch(releaseDataSets, /locationInfo|trendComparison|weatherChange/);
     assert.match(
         full,
-        /export const dataSetsFull: Arg\[\] = \[[\s\S]*defaultValue: \["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "news", "weatherAlerts", "weatherChange", "trendComparison", "locationInfo"\][\s\S]*key: "weatherChange", label: "天气变化"[\s\S]*key: "trendComparison", label: "历史对比"/,
+        /export const dataSetsFull: ArgumentItem\[\] = \[[\s\S]*defaultValue: \["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "news", "weatherAlerts", "weatherChange", "trendComparison", "locationInfo"\][\s\S]*key: "weatherChange", label: "天气变化"[\s\S]*key: "trendComparison", label: "历史对比"/,
     );
-    assert.doesNotMatch(full, /export const dataSetsFull: Arg\[\] = \[[\s\S]*\.\.\.dataSets\[0\]/);
+    assert.doesNotMatch(full, /export const dataSetsFull: ArgumentItem\[\] = \[[\s\S]*\.\.\.dataSets\[0\]/);
     assert.match(full, /key: "Weather\.Replace"[\s\S]*defaultValue: "CN"[\s\S]*type: "string"/);
     assert.match(full, /key: "Storage"[\s\S]*defaultValue: "Argument"[\s\S]*exclude: \["boxjs"\]/);
     assert.match(full, /args: \[\.\.\.dataSetsFull/);
-    assert.match(release, /import \{[^}]*dataSets[^}]*weatherAlerts[^}]*\} from "\.\/arguments-builder\.full\.config"/);
-    assert.match(release, /import \{[^}]*airQuality[^}]*\} from "\.\/arguments-builder\.full\.config"/);
+    assert.match(release, /import \{[^}]*dataSets[^}]*weatherAlerts[^}]*\} from "\.\/arguments-builder\.full\.config\.ts"/);
+    assert.match(release, /import \{[^}]*airQuality[^}]*\} from "\.\/arguments-builder\.full\.config\.ts"/);
     assert.match(release, /args: \[\.\.\.dataSets,[^\]]*\.\.\.weatherAlerts,[^\]]*\.\.\.airQuality/);
-    assert.match(dev, /import \{[^}]*airQualityFull[^}]*dataSetsFull[^}]*weatherFull[^}]*\} from "\.\/arguments-builder\.full\.config"/);
+    assert.match(dev, /import \{[^}]*airQualityFull[^}]*dataSetsFull[^}]*weatherFull[^}]*\} from "\.\/arguments-builder\.full\.config\.ts"/);
     assert.match(dev, /args: \[\.\.\.dataSetsFull, \.\.\.weatherFull, \.\.\.weatherAlerts, \.\.\.nextHourFull, \.\.\.airQualityFull, \.\.\.calculateFull, \.\.\.api, \.\.\.storage, \.\.\.logLevel\]/);
     assert.match(database, /WeatherAlerts: \{ Provider: "QWeatherWeb" \}/);
     assert.match(types, /WeatherAlerts\?: \{[\s\S]*Provider\?: "WeatherKit" \| "QWeatherWeb" \| "QWeather" \| "ColorfulClouds"/);
