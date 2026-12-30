@@ -16,7 +16,7 @@ const [{ default: WeatherKit2 }, { FlatBufferRootProcessor }, { WK2 }, { Respons
     import("../src/function/database.mjs"),
 ]);
 
-const supportedRootDataSets = Object.getOwnPropertyNames(WK2.Weather.prototype).filter(dataSet => !["constructor", "__init"].includes(dataSet));
+const supportedRootDataSets = ["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "news", "weatherAlerts", "weatherChanges", "historicalComparisons", "locationInfo"];
 const qWeatherAlertHtml = `<!doctype html>
 <html>
     <head><title>建邺天气预警</title></head>
@@ -127,7 +127,7 @@ test("all current root codecs round-trip through a dynamic JSON patch", () => {
 });
 
 test("encode replaces patch keys while preserving untouched and future root slots", () => {
-    const sourceBytes = createWeatherRoot([4, 12]);
+    const sourceBytes = createWeatherRoot([4, 10, 11, 12, 13, 14, 15, 16]);
     const untouched = WeatherKit2.encode(new ByteBuffer(sourceBytes), {});
     assert.deepEqual(untouched, sourceBytes);
 
@@ -135,8 +135,34 @@ test("encode replaces patch keys while preserving untouched and future root slot
     const weather = WK2.Weather.getRootAsWeather(new ByteBuffer(patched));
     assert.ok(weather.forecastNextHour());
     assert.ok(weather.news());
+    for (const field of ["marineForecast", "tideEvents", "forecastPeriodic", "reserved13", "dataNotice", "forecastHighlights"]) assert.ok(weather[field](), field);
+    assert.ok(weather.bb.__offset(weather.bb_pos, 4 + 16 * 2));
     assert.notEqual(Buffer.from(patched).indexOf(sourceBytes), -1);
     assert.deepEqual(Object.keys(WeatherKit2.decode(new ByteBuffer(patched), ["forecastNextHour", "news", "futureProduct"])), ["forecastNextHour", "news"]);
+});
+
+test("WK2 preserves legacy alert bytes when rewriting other products", () => {
+    const builder = new Builder();
+    // 旧预警的槽 22、23 是相邻字节，不能按新版字符串和向量读取。
+    builder.startObject(24);
+    builder.addFieldInt8(22, 1, 0);
+    builder.addFieldInt8(23, 2, 0);
+    const alerts = WK2.WeatherAlertCollectionData.createAlertsVector(builder, [builder.endObject()]);
+    const collection = WK2.WeatherAlertCollectionData.createWeatherAlertCollectionData(builder, 0, 0, alerts);
+    WK2.Weather.startWeather(builder);
+    WK2.Weather.addWeatherAlerts(builder, collection);
+    builder.finish(WK2.Weather.endWeather(builder));
+    const source = builder.asUint8Array();
+    const { json, failures } = WeatherKit2.decodeWithReport(new ByteBuffer(source), ["weatherAlerts"]);
+    assert.deepEqual(failures.map(failure => failure.name), ["weatherAlerts"]);
+    assert.equal(json.weatherAlerts, undefined);
+
+    const patched = WeatherKit2.encode(new ByteBuffer(source), { ...json, news: { placements: [] } });
+    const weather = WK2.Weather.getRootAsWeather(new ByteBuffer(patched));
+    assert.ok(weather.news());
+    const offset = Buffer.from(patched).indexOf(source);
+    assert.ok(offset >= 0);
+    assert.equal(weather.weatherAlerts().bb_pos, offset + WK2.Weather.getRootAsWeather(new ByteBuffer(source)).weatherAlerts().bb_pos);
 });
 
 test("encode isolates failed and unknown patch keys while compiling valid slots", () => {
@@ -192,7 +218,7 @@ test("slot dictionary logs debug on success, warn on opaque slots, and error on 
     assert.equal(partial.error.length, 0);
     assert.equal(partial.warn.length, 2);
     assert.match(partial.warn[0], /WeatherKit2\.decode\.slots：已知 1\/2，读取 2\/2，失败 0\/2，未知 1\/2/);
-    assert.match(partial.warn[0], /slot#12/);
+    assert.match(partial.warn[0], /forecastPeriodic#12/);
     assert.match(partial.warn[1], /WeatherKit2\.decode\.parse：已知 1\/2，解析 1\/2，失败 0\/2，未知 1\/2/);
 
     const invalidBytes = new Uint8Array(8);
@@ -706,10 +732,8 @@ function createWeatherAlertRoot(providerName = "国家预警信息发布中心",
                     source: "国家预警信息发布中心",
                     token: "11B09",
                     urgency: "UNKNOWN",
-                    unknown23: 0,
-                    unknown24: 0,
-                    unknown25: 0,
-                    unknown26: 0,
+                    area: "南京市",
+                    eventTexts: [{ language: "zh-CN", message: "高温" }],
                 },
             ],
             detailsUrl: qWeatherUrl,

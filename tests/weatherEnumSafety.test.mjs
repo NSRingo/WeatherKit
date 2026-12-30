@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WK2 } from "@nsringo/weatherkit";
 import { ByteBuffer } from "flatbuffers";
 import ForecastNextHour from "../src/class/ForecastNextHour.mjs";
 import Weather from "../src/class/Weather.mjs";
@@ -17,12 +16,16 @@ test("雨夹雪优先匹配完整短语而不是后续的雪", () => {
     assert.equal(conditions[0].endCondition, "SLEET");
 });
 
-test("下一小时条件不会输出 pinned schema 不支持的枚举", () => {
-    for (const [description, type] of [["未来一小时有小雪", "FLURRIES"], ["未来一小时有冰雹", "HAIL"]]) {
-        const { conditions } = makeNextHour(description);
-        const expected = typeof WK2.ConditionType[type] === "number" ? [type] : [];
-        assert.deepEqual(conditions.map(condition => condition.beginCondition), expected, description);
-        assert.deepEqual(conditions.map(condition => condition.endCondition), expected, description);
+test("WK2 下一小时保留小雪、冰雹及其可能降水条件", () => {
+    for (const [description, intensity, type] of [
+        ["未来一小时有小雪", 1, "FLURRIES"],
+        ["未来一小时有冰雹", 1, "HAIL"],
+        ["未来一小时有小雪", 0.2, "POSSIBLE_FLURRIES"],
+        ["未来一小时有冰雹", 0.2, "POSSIBLE_HAIL"],
+    ]) {
+        const { conditions } = makeNextHour(description, intensity);
+        assert.deepEqual(conditions.map(condition => condition.beginCondition), [type], description);
+        assert.deepEqual(conditions.map(condition => condition.endCondition), [type], description);
     }
 });
 
@@ -67,10 +70,10 @@ test("降水量按目标版本生成标量或完整范围", () => {
     assert.equal(Weather.ConvertPrecipitationAmount(Number.POSITIVE_INFINITY, "v3"), Number.POSITIVE_INFINITY);
 });
 
-function makeNextHour(description) {
+function makeNextHour(description, precipitationIntensity = 1) {
     const minutes = Array.from({ length: 3 }, (_, index) => ({
         precipitationChance: 100,
-        precipitationIntensity: 1,
+        precipitationIntensity,
         startTime: BASE_TIME + index * 60,
     }));
     const normalized = ForecastNextHour.Minute(minutes, description);

@@ -185,7 +185,7 @@ test("WK2 and WK3 omit open end times and preserve the time when rain stops", as
     assert.deepEqual(wk2Stopping.condition.map(segment => segment.endTime), [stop, null]);
 });
 
-test("WK3 providers preserve FLURRIES and HAIL independently of the pinned WK2 enum", async t => {
+test("WK2 and WK3 providers preserve FLURRIES and HAIL with version-specific summary types", async t => {
     const snow = structuredClone(colorfulMinutely);
     snow.result.minutely.description = "小雪";
     snow.result.minutely.precipitation_2h = [1, 1, 1];
@@ -195,6 +195,13 @@ test("WK3 providers preserve FLURRIES and HAIL independently of the pinned WK2 e
         callback(null, { status: 200, headers: {} }, JSON.stringify(payload));
     });
     for (const [Provider, type, condition] of [[ColorfulClouds, "SNOW", "FLURRIES"], [QWeather, "HAIL", "HAIL"]]) {
+        const wk2 = roundTrip("forecastNextHour", await new Provider(parameters, "token").Minutely());
+        assert.equal(wk2.summary[0].condition, type);
+        assert.equal(wk2.condition.length, 1);
+        assert.equal(wk2.condition[0].beginCondition, condition);
+        assert.equal(wk2.condition[0].endCondition, condition);
+        assert.equal(wk2.condition[0].endTime, null);
+
         const provider = new Provider({ ...parameters, version: "v3" }, "token");
         const forecast = roundTripWK3("NextHourForecastData", await provider.Minutely());
         assert.deepEqual(forecast.summary[0].condition, [type]);
@@ -276,6 +283,28 @@ test("QWeather generates target-version weather fields before WK3 encoding", asy
     } finally {
         qWeatherHourly.hourly[0].precip = originalAmount;
     }
+});
+
+test("WK2 保留小时降雪强度和降雪量、可空字段及新增子表", () => {
+    const hour = roundTrip("forecastHourly", { hours: [{ forecastStart: serverTime, snowfallAmount: 3.25, snowfallIntensity: 7.5, reserved0: 0 }] }).hours[0];
+    assert.equal(hour.snowfallAmount, 3.25);
+    assert.equal(hour.snowfallIntensity, 7.5);
+    assert.equal(hour.reserved0, 0);
+    const cta = { label: "更多", url: "https://example.org" };
+    const news = roundTrip("news", { placements: [{ priority: 200, placement: "WIND_DETAILS", articles: [{ id: "1", alertIds: [], supportedStorefronts: [], phenomena: [], cta }] }] });
+    assert.deepEqual(news.placements[0].articles[0].cta, cta);
+    assert.equal(news.placements[0].priority, 200);
+    assert.equal(roundTrip("locationInfo", { secondaryName: "区县" }).secondaryName, "区县");
+    const eventTexts = [{ language: "zh-CN", message: "预警" }];
+    const alert = roundTrip("weatherAlerts", { alerts: [{ area: "地区", eventTexts, responses: ["NONE", "ASSESS", "ALL_CLEAR"], eventOnsetTime: 0, eventEndTime: null }] }).alerts[0];
+    assert.equal(alert.area, "地区");
+    assert.deepEqual(alert.eventTexts, eventTexts);
+    assert.deepEqual(alert.responses, ["NONE", "ASSESS", "ALL_CLEAR"]);
+    assert.equal(alert.eventOnsetTime, 0);
+    assert.equal(alert.eventEndTime, null);
+    const comparison = roundTrip("historicalComparisons", { comparisons: [{ condition: "UVI", baselineType: "MEAN" }] }).comparisons[0];
+    assert.equal(comparison.condition, "UVI");
+    assert.equal(comparison.baselineType, "MEAN");
 });
 
 function roundTrip(dataSet, data) {

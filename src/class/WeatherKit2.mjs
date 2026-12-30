@@ -14,7 +14,7 @@ const WeatherKit2 = new FlatBufferRootProcessor({
         forecastDaily: { decode: decodeForecastDaily, encode: encodeForecastDaily, tableClass: WK2.DailyForecastData },
         forecastHourly: { decode: decodeForecastHourly, encode: encodeForecastHourly, tableClass: WK2.HourlyForecastData },
         forecastNextHour: { decode: decodeForecastNextHour, encode: encodeForecastNextHour, tableClass: WK2.NextHourForecastData },
-        historicalComparisons: { decode: decodeHistoricalComparisons, encode: encodeHistoricalComparisons, tableClass: WK2.HistoricalComparison },
+        historicalComparisons: { decode: decodeHistoricalComparisons, encode: encodeHistoricalComparisons, tableClass: WK2.HistoricalComparisons },
         locationInfo: { decode: decodeLocationInfo, encode: encodeLocationInfo, tableClass: WK2.LocationInfo },
         news: { decode: decodeNews, encode: encodeNews, tableClass: WK2.News },
         weatherAlerts: { decode: decodeWeatherAlerts, encode: encodeWeatherAlerts, tableClass: WK2.WeatherAlertCollectionData },
@@ -110,7 +110,7 @@ function encodeCurrentWeather(builder, data) {
         data.snowfallAmountNext24h,
         data.temperature,
         data.temperatureApparent,
-        data.unknown34,
+        data.reserved0,
         data.temperatureDewPoint,
         data.uvIndex,
         data.visibility,
@@ -320,11 +320,11 @@ function encodeForecastHourly(builder, data) {
             WK2.PrecipitationType[hour.precipitationType],
             hour.pressure,
             WK2.PressureTrend[hour.pressureTrend],
-            hour.snowfallAmount,
             hour.snowfallIntensity,
+            hour.snowfallAmount,
             hour.temperature,
             hour.temperatureApparent,
-            hour.unknown20,
+            hour.reserved0,
             hour.temperatureDewPoint,
             hour.uvIndex,
             hour.visibility,
@@ -373,19 +373,28 @@ function encodeNews(builder, data) {
     const placementsOffsets = data.placements.map(placement => {
         const articlesOffsets = placement.articles.map(article => {
             const alertIdsOffsets = article.alertIds.map(alertId => createUuidOffset(builder, alertId)).filter(Boolean);
-            const alertIdsOffset = WK2.Articles.createAlertIdsVector(builder, alertIdsOffsets);
+            const alertIdsOffset = WK2.Article.createAlertIdsVector(builder, alertIdsOffsets);
             const headlineOverrideOffset = builder.createString(article.headlineOverride);
             const idOffset = builder.createString(article.id);
             const localeOffset = builder.createString(article.locale);
-            const phenomenaOffset = WK2.Articles.createPhenomenaVector(
+            const phenomenaOffset = WK2.Article.createPhenomenaVector(
                 builder,
                 article.phenomena.map(phenomena => builder.createString(phenomena)),
             );
-            const supportedStorefrontsOffset = WK2.Articles.createSupportedStorefrontsVector(
+            const supportedStorefrontsOffset = WK2.Article.createSupportedStorefrontsVector(
                 builder,
                 article.supportedStorefronts.map(supportedStorefront => builder.createString(supportedStorefront)),
             );
-            return WK2.Articles.createArticles(builder, idOffset, supportedStorefrontsOffset, alertIdsOffset, phenomenaOffset, headlineOverrideOffset, localeOffset);
+            const cta = article.cta ? WK2.CallToAction.createCallToAction(builder, builder.createString(article.cta.label), builder.createString(article.cta.url)) : 0;
+            WK2.Article.startArticle(builder);
+            WK2.Article.addId(builder, idOffset);
+            WK2.Article.addSupportedStorefronts(builder, supportedStorefrontsOffset);
+            WK2.Article.addAlertIds(builder, alertIdsOffset);
+            WK2.Article.addPhenomena(builder, phenomenaOffset);
+            WK2.Article.addHeadlineOverride(builder, headlineOverrideOffset);
+            WK2.Article.addLocale(builder, localeOffset);
+            WK2.Article.addCta(builder, cta);
+            return WK2.Article.endArticle(builder);
         });
         const articlesOffset = WK2.Placement.createArticlesVector(builder, articlesOffsets);
         return WK2.Placement.createPlacement(builder, placement.priority, articlesOffset, WK2.PlacementType[placement.placement]);
@@ -416,6 +425,9 @@ function encodeWeatherAlerts(builder, data) {
         const phenomenonOffset = builder.createString(alert.phenomenon);
         const sourceOffset = builder.createString(alert.source);
         const eventSourceOffset = builder.createString(alert.eventSource);
+        const eventTextsOffset = alert.eventTexts
+            ? WK2.WeatherAlertSummary.createEventTextsVector(builder, alert.eventTexts.map(text => WK2.EventText.createEventText(builder, builder.createString(text.language), builder.createString(text.message))))
+            : 0;
         return WK2.WeatherAlertSummary.createWeatherAlertSummary(
             builder,
             idOffset,
@@ -440,10 +452,8 @@ function encodeWeatherAlerts(builder, data) {
             WK2.Certainty[alert.certainty],
             WK2.ImportanceType[alert.importance],
             responsesOffset,
-            alert.unknown23,
-            alert.unknown24,
-            alert.unknown25,
-            alert.unknown26,
+            builder.createString(alert.area),
+            eventTextsOffset,
         );
     });
     const alertsOffset = WK2.WeatherAlertCollectionData.createAlertsVector(builder, alertsOffsets);
@@ -459,7 +469,7 @@ function encodeWeatherAlerts(builder, data) {
  */
 function encodeWeatherChanges(builder, data) {
     const metadataOffset = encodeMetadata(builder, data.metadata);
-    const changesOffsets = data.changes.map(change => WK2.Change.createChange(builder, change.forecastStart, change.forecastEnd, WK2.Direction[change.maxTemperatureChange], WK2.Direction[change.minTemperatureChange], WK2.Direction[change.dayPrecipitationChange], WK2.Direction[change.nightPrecipitationChange]));
+    const changesOffsets = data.changes.map(change => WK2.TrendDeviation.createTrendDeviation(builder, change.forecastStart, change.forecastEnd, WK2.Direction[change.maxTemperatureChange], WK2.Direction[change.minTemperatureChange], WK2.Direction[change.dayPrecipitationChange], WK2.Direction[change.nightPrecipitationChange]));
     const changesOffset = WK2.WeatherChanges.createChangesVector(builder, changesOffsets);
     return WK2.WeatherChanges.createWeatherChanges(builder, metadataOffset, data.forecastStart, data.forecastEnd, changesOffset);
 }
@@ -472,9 +482,9 @@ function encodeWeatherChanges(builder, data) {
  */
 function encodeHistoricalComparisons(builder, data) {
     const metadataOffset = encodeMetadata(builder, data.metadata);
-    const comparisonsOffsets = data.comparisons.map(comparison => WK2.Comparison.createComparison(builder, WK2.ComparisonType[comparison.condition], comparison.currentValue, comparison.baselineValue, WK2.Deviation[comparison.deviation], comparison.baselineType, comparison.baselineStartDate));
-    const comparisonsOffset = WK2.HistoricalComparison.createComparisonsVector(builder, comparisonsOffsets);
-    return WK2.HistoricalComparison.createHistoricalComparison(builder, metadataOffset, comparisonsOffset);
+    const comparisonsOffsets = data.comparisons.map(comparison => WK2.Common.HistoricalComparison.createHistoricalComparison(builder, WK2.ComparisonType[comparison.condition], comparison.currentValue, comparison.baselineValue, WK2.Deviation[comparison.deviation], WK2.BaselineType[comparison.baselineType], comparison.baselineStartDate));
+    const comparisonsOffset = WK2.HistoricalComparisons.createComparisonsVector(builder, comparisonsOffsets);
+    return WK2.HistoricalComparisons.createHistoricalComparisons(builder, metadataOffset, comparisonsOffset);
 }
 
 /**
@@ -485,7 +495,7 @@ function encodeHistoricalComparisons(builder, data) {
  */
 function encodeLocationInfo(builder, data) {
     const metadataOffset = encodeMetadata(builder, data.metadata);
-    return WK2.LocationInfo.createLocationInfo(builder, metadataOffset, builder.createString(data.preciseName), builder.createString(data.countryCode), builder.createString(data.timeZone), builder.createString(data.primaryName));
+    return WK2.LocationInfo.createLocationInfo(builder, metadataOffset, builder.createString(data.preciseName), builder.createString(data.countryCode), builder.createString(data.timeZone), builder.createString(data.primaryName), builder.createString(data.secondaryName));
 }
 
 /**
@@ -555,7 +565,7 @@ function decodeCurrentWeather(data) {
         snowfallAmountNext6h: CurrentWeatherData.snowfallAmountNext6h(),
         temperature: CurrentWeatherData.temperature(),
         temperatureApparent: CurrentWeatherData.temperatureApparent(),
-        unknown34: CurrentWeatherData.unknown34(),
+        reserved0: CurrentWeatherData.reserved0(),
         temperatureDewPoint: CurrentWeatherData.temperatureDewPoint(),
         uvIndex: CurrentWeatherData.uvIndex(),
         visibility: CurrentWeatherData.visibility(),
@@ -832,7 +842,7 @@ function decodeForecastHourly(data) {
             snowfallIntensity: HourlyForecastData.hours(i).snowfallIntensity(),
             temperature: HourlyForecastData.hours(i).temperature(),
             temperatureApparent: HourlyForecastData.hours(i).temperatureApparent(),
-            unknown20: HourlyForecastData.hours(i).unknown20(),
+            reserved0: HourlyForecastData.hours(i).reserved0(),
             temperatureDewPoint: HourlyForecastData.hours(i).temperatureDewPoint(),
             uvIndex: HourlyForecastData.hours(i).uvIndex(),
             visibility: HourlyForecastData.hours(i).visibility(),
@@ -910,7 +920,9 @@ function decodeNews(data) {
             priority: NewsData.placements(i).priority(),
         };
         for (let j = 0; j < NewsData.placements(i).articlesLength(); j++) {
+            const cta = NewsData.placements(i).articles(j).cta();
             const article = {
+                cta: cta && { label: cta.label(), url: cta.url() },
                 alertIds: [],
                 headlineOverride: NewsData.placements(i).articles(j).headlineOverride(),
                 id: NewsData.placements(i).articles(j).id(),
@@ -941,8 +953,15 @@ function decodeWeatherAlerts(data) {
         detailsUrl: WeatherAlertCollectionData.detailsUrl(),
     };
     for (let i = 0; i < WeatherAlertCollectionData.alertsLength(); i++) {
+        const model = WeatherAlertCollectionData.alerts(i);
+        if (model.hasLegacyAlertFields()) throw new RangeError("Unsupported legacy WK2 alert layout");
         const alert = {
-            areaId: WeatherAlertCollectionData.alerts(i).areaId(),
+            area: model.area(),
+            eventTexts: Array.from({ length: model.eventTextsLength() }, (_, j) => {
+                const text = model.eventTexts(j);
+                return { language: text.language(), message: text.message() };
+            }),
+            areaId: model.areaId(),
             areaName: WeatherAlertCollectionData.alerts(i).areaName(),
             attributionUrl: WeatherAlertCollectionData.alerts(i).attributionUrl(),
             certainty: WK2.Certainty[WeatherAlertCollectionData.alerts(i).certainty()],
@@ -964,10 +983,6 @@ function decodeWeatherAlerts(data) {
             source: WeatherAlertCollectionData.alerts(i).source(),
             token: WeatherAlertCollectionData.alerts(i).token(),
             urgency: WK2.Urgency[WeatherAlertCollectionData.alerts(i).urgency()],
-            unknown23: WeatherAlertCollectionData.alerts(i).unknown23(),
-            unknown24: WeatherAlertCollectionData.alerts(i).unknown24(),
-            unknown25: WeatherAlertCollectionData.alerts(i).unknown25(),
-            unknown26: WeatherAlertCollectionData.alerts(i).unknown26(),
         };
         //for (let j = 0; j < WeatherAlertCollectionData.alerts(i).idLength(); j++) alert.id.push(WeatherAlertCollectionData.alerts(i).id(j));
         //for (let j = 0; j < WeatherAlertCollectionData.alerts(i).idLength(); j++) alert.id.push({ "lowBytes": WeatherAlertCollectionData.alerts(i).id(j).lowBytes(), "highBytes": WeatherAlertCollectionData.alerts(i).id(j).highBytes() });
@@ -1018,7 +1033,7 @@ function decodeHistoricalComparisons(data) {
     for (let i = 0; i < HistoricalComparisonsData.comparisonsLength(); i++) {
         const comparison = {
             baselineStartDate: HistoricalComparisonsData.comparisons(i).baselineStartDate(),
-            baselineType: HistoricalComparisonsData.comparisons(i).baselineType(),
+            baselineType: WK2.BaselineType[HistoricalComparisonsData.comparisons(i).baselineType()],
             baselineValue: HistoricalComparisonsData.comparisons(i).baselineValue(),
             condition: WK2.ComparisonType[HistoricalComparisonsData.comparisons(i).condition()],
             currentValue: HistoricalComparisonsData.comparisons(i).currentValue(),
@@ -1041,6 +1056,7 @@ function decodeLocationInfo(data) {
         countryCode: LocationInfoData.countryCode(),
         preciseName: LocationInfoData.preciseName(),
         primaryName: LocationInfoData.primaryName(),
+        secondaryName: LocationInfoData.secondaryName(),
         timeZone: LocationInfoData.timeZone(),
     };
     return data;
