@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WK3 } from "@nsringo/weatherkit";
+import { WK2, WK3 } from "@nsringo/weatherkit";
 import { Builder, ByteBuffer } from "flatbuffers";
 
 globalThis.$environment = { "surge-version": "test" };
@@ -149,6 +149,40 @@ test("ColorfulClouds generates target-version weather fields before WK3 encoding
     } finally {
         precipitation.value = originalAmount;
     }
+});
+
+test("WK2 and WK3 omit open end times and preserve the time when rain stops", async t => {
+    const payload = structuredClone(colorfulMinutely);
+    const rain = Array(85).fill(3.9193);
+    payload.result.minutely.precipitation_2h = rain;
+    t.mock.method(globalThis.$httpClient, "get", (_, callback) => callback(null, { status: 200, headers: {} }, JSON.stringify(payload)));
+    const provider = new ColorfulClouds({ ...parameters, version: "v3" }, "token");
+
+    const ongoing = roundTripWK3("NextHourForecastData", await provider.Minutely());
+    assert.equal(ongoing.minutes.length, 85);
+    assert.equal(ongoing.condition[0].forecastToken, "CONSTANT");
+    assert.deepEqual(ongoing.summary[0].condition, ["RAIN"]);
+    assert.equal(ongoing.summary[0].endTime, undefined);
+    assert.equal(ongoing.condition[0].endTime, undefined);
+
+    const wk2Provider = new ColorfulClouds(parameters, "token");
+    const forecastNextHour = await wk2Provider.Minutely();
+    const buffer = new ByteBuffer(WeatherKit2.encode(undefined, { forecastNextHour }));
+    const wk2 = WK2.Weather.getRootAsWeather(buffer).forecastNextHour();
+    for (const segment of [wk2.summary(0), wk2.condition(0)]) {
+        assert.equal(buffer.__offset(segment.bb_pos, 6), 0);
+        assert.equal(segment.endTime(), null);
+    }
+
+    rain.fill(0, 30);
+    const stopping = roundTripWK3("NextHourForecastData", await provider.Minutely());
+    const stop = stopping.minutes[30].startTime;
+    assert.equal(stopping.condition[0].forecastToken, "STOP");
+    assert.deepEqual(stopping.summary.map(segment => segment.endTime), [stop, undefined]);
+    assert.deepEqual(stopping.condition.map(segment => segment.endTime), [stop, undefined]);
+    const wk2Stopping = roundTrip("forecastNextHour", await wk2Provider.Minutely());
+    assert.deepEqual(wk2Stopping.summary.map(segment => segment.endTime), [stop, null]);
+    assert.deepEqual(wk2Stopping.condition.map(segment => segment.endTime), [stop, null]);
 });
 
 test("QWeather serializes provider updateTime as reportedTime in every forecast product", async () => {

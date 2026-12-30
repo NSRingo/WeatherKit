@@ -5,6 +5,7 @@
   * 各平台模块的 QUIC 拦截规则排除 Apple Relay（`mask-api.icloud.com`）；Quantumult X 不支持复合规则语法，维持原样。
 
 ### 🛠️ Bug Fixes
+  * 修复下一小时持续降水可能不显示的问题。WK2 与 WK3 均省略末段结束时间，保留实际停雨时间。
   * 修复彩云云量分数未换算为百分比即取整的问题。 @hhh2210
   * 修复和风天气 CO 浓度的重复换算问题：仅在明确标注 mg/m3 时换算为 µg/m3。 @hhhoratioxu
   * 修复空气质量指数在边界值附近可能被错误分类的问题。 @hhhoratioxu
@@ -17,7 +18,7 @@
   * 修复 Shadowrocket Rewrite 订阅模块未转发 v3 天气请求的问题（[#119](https://github.com/NSRingo/WeatherKit/pull/119) @wiiiind），并补齐 `v1/airQualityScale` 转发规则。
 
 ### 🔣 Dependencies
-  * `@nsringo/weatherkit` 从 `2.1.1` 更新至 `2.2.0`。
+  * `@nsringo/weatherkit` 从 `2.2.0` 更新至 `2.2.1`。
   * 更新 `@nsnanocat/flatbuffer-root` 至 `1.1.0`。
   * 更新 `@nsnanocat/util` 至 `2.7.5`。
 

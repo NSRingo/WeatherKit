@@ -183,8 +183,8 @@ export default class ForecastNextHour {
     }
 
     /**
-     * 生成摘要列表；仅 condition 形态按目标协议版本分流：v2 标量字符串，v3 字符串数组（枚举向量），其余生成逻辑公共。
-     * Generate the summary list; only the condition shape switches by target protocol version: scalar string for v2, string array (enum vector) for v3. All other generation logic is shared.
+     * 按协议版本生成降水类型，末段统一省略结束时间。
+     * Use version-specific precipitation types and omit the final segment's end time.
      * @param {Array} minutes - 分钟数组 / Minutes array.
      * @param {"v2"|"v3"} [version="v2"] - 目标协议版本 / Target protocol version.
      * @returns {Array} 摘要数组 / Summary array.
@@ -227,7 +227,7 @@ export default class ForecastNextHour {
                     Summary.clear = minute.clear;
                     break;
                 case Length - 1: // 最后一个
-                    Summary.endTime = 0; // ⚠️空值必须写零！
+                    Summary.endTime = undefined;
                     //Summary.endCondition = minute.condition;
                     Summary.clear = minute.clear;
                     Console.debug(`Summaries[${i}]`, JSON.stringify({ ...minute, ...Summary }, null, 2));
@@ -306,7 +306,7 @@ export default class ForecastNextHour {
                         forecastToken: "CLEAR",
                         parameters: [],
                         startTime: current.startTime,
-                        endTime: 0,
+                        endTime: current.endTime,
                     });
                 } else if (afterNext) {
                     Conditions.push({
@@ -337,7 +337,7 @@ export default class ForecastNextHour {
                     forecastToken: "CONSTANT",
                     parameters: [],
                     startTime: current.startTime,
-                    endTime: 0,
+                    endTime: current.endTime,
                 });
             } else if (afterNext) {
                 Conditions.push({
