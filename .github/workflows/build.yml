@@ -39,18 +39,16 @@ jobs:
       - uses: ./.github/actions/setup-node
         with:
           package-token: ${{ secrets.PACKAGE_TOKEN }}
-      - name: Build development scripts and panel
-        if: inputs.dev
-        run: node scripts/prepare-preference-panes.mjs --dev && npm run build:dev
-      - name: Build release scripts and panel
-        if: ${{ !inputs.dev }}
-        run: node scripts/prepare-preference-panes.mjs && npm run build
+      - name: Build scripts with the channel's panel
+        run: |
+          npx arguments-builder boxjs -c "arguments-builder.$CHANNEL.config.ts"
+          npm run ${{ inputs.dev && 'build:dev' || 'build' }}
       - run: npx tsc --noEmit
       - run: npm test
       - uses: actions/upload-artifact@v7
         with:
           name: scripts
-          path: dist
+          path: dist/*.bundle.js
           if-no-files-found: error
 
   modules:
@@ -68,7 +66,7 @@ jobs:
         run: |
           echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns
           node node_modules/puppeteer/install.mjs
-      - name: Generate modules and BoxJs settings
+      - name: Generate modules and settings
         run: npm run ${{ inputs.dev && 'build:dev-args' || 'build:args' }}
       - uses: actions/upload-artifact@v7
         with:
@@ -95,7 +93,9 @@ jobs:
           name: modules
           path: dist
       - name: Verify complete artifact
-        run: npm run verify:artifacts -- "$CHANNEL"
+        run: |
+          npm run verify:artifacts -- "$CHANNEL"
+          node --test tests/preferences.test.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: artifact

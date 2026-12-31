@@ -10,17 +10,20 @@ const version = dev ? `dev.${execFileSync("git", ["rev-parse", "--short=7", "HEA
 const base = dev ? "https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/" : `https://github.com/NSRingo/WeatherKit/releases/download/v${version}/`;
 const modules = ["sgmodule", "lpx", "srmodule", "snippet", "stoverride", "yaml"];
 const bundles = ["request", "response", "config"].map(name => `${name}${suffix}.bundle.js`);
-const panel = `iRingo.WeatherKit${suffix}.PreferencePanes.json`;
-const settings = dev ? "iRingo.WeatherKit.dev.boxjs.json" : "boxjs.settings.json";
+const panel = "iRingo.WeatherKit.PreferencePanes.json";
 const rewrites = dev ? [] : ["sgmodule", "lpx", "srmodule", "stoverride", "yaml"].map(ext => `iRingo.WeatherKit.Rewrite.${ext}`);
-const expected = [...modules.map(ext => `iRingo.WeatherKit${suffix}.${ext}`), ...bundles, ...rewrites, panel, settings];
+const expected = [...modules.map(ext => `iRingo.WeatherKit${suffix}.${ext}`), ...bundles, ...rewrites, panel];
+if (!dev) expected.push("boxjs.settings.json");
 assert.deepEqual(readdirSync("dist").sort(), expected.sort());
-const fields = JSON.parse(readFileSync(`dist/${panel}`)).settings;
-const boxjs = JSON.parse(readFileSync(`dist/${settings}`));
+const body = readFileSync(`dist/${panel}`);
+if (!dev) assert.deepEqual(readFileSync("dist/boxjs.settings.json"), body, "BoxJs and PreferencePanes must be byte-identical");
+const fields = JSON.parse(body);
 assert.equal(fields.length, dev ? 21 : 11, panel);
+assert.ok(
+    fields.every(field => field.id.startsWith("@iRingo.WeatherKit.Settings.") && !field.id.endsWith(".Storage")),
+    panel,
+);
 assert.equal(fields.find(field => field.id === "@iRingo.WeatherKit.Settings.DataSets").items.length, dev ? 10 : 6, panel);
-if (dev) assert.deepEqual(fields, boxjs);
-else assert.deepEqual(boxjs, JSON.parse(readFileSync("template/boxjs.settings.json")));
 
 for (const bundle of bundles) {
     const source = readFileSync(`dist/${bundle}`, "utf8");

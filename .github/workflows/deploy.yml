@@ -31,8 +31,10 @@ jobs:
           node --input-type=module <<'JS'
           import { readdirSync, readFileSync, writeFileSync } from "node:fs";
           const files = Object.fromEntries(readdirSync("dist").map(name => [name, { content: readFileSync(`dist/${name}`, "utf8") }]));
-          const oldLoon = "iRingo.WeatherKit.dev.plugin";
-          if (JSON.parse(readFileSync("current.json", "utf8")).includes(oldLoon)) files[oldLoon] = null;
+          const current = JSON.parse(readFileSync("current.json", "utf8"));
+          for (const name of ["iRingo.WeatherKit.dev.plugin", "iRingo.WeatherKit.dev.PreferencePanes.json", "iRingo.WeatherKit.dev.boxjs.json"]) {
+            if (current.includes(name)) files[name] = null;
+          }
           writeFileSync("gist.json", JSON.stringify({ files }));
           JS
           gh api --method PATCH "gists/$GIST" --input gist.json --silent
