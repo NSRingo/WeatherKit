@@ -35,6 +35,8 @@ for (const bundle of bundles) {
 for (const ext of modules) {
     const name = `iRingo.WeatherKit${suffix}.${ext}`;
     const source = readFileSync(`dist/${name}`, "utf8");
+    assert.ok(source.split("\n")[0].includes(" iRingo: 🌤 WeatherKit"), name);
+    assert.equal(source.split("\n")[0].includes(" β"), dev, name);
     const config = ["stoverride", "srmodule"].includes(ext) ? bundles[2] : panel;
     for (const asset of [bundles[0], bundles[1], config]) assert.ok(source.includes(base + asset), `${name}: ${asset}`);
     assert.doesNotMatch(source, /(?<!\{)\{\{(?!\{)|undefined|boxjs\.com|\/preferences\/\.beta|NSRingo\/TVKit/i, name);
