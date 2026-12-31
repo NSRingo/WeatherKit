@@ -12,3 +12,4 @@
 
 ### 🔣 Dependencies
   * 参数构建器从 `@iringo/arguments-builder` 1.8.5 迁移至 `@nsnanocat/arguments-builder` 1.8.7。
+  * 将 `@nsnanocat/arguments-builder` 从 `1.8.7` 升级至 `2.0.1` 并锁定版本。新版构建器可直接生成偏好面板和 BoxJs 设置。
