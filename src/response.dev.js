@@ -1,5 +1,5 @@
 import { Console, done } from "@nsnanocat/util";
-import { Response } from "./process/Response.dev.mjs";
+import { Response } from "./process/Response.mjs";
 
 /***************** Processing *****************/
 !(async () => {

@@ -1,65 +1,40 @@
 name: Deploy
 on:
   push:
-    # Sequence of patterns matched against refs/heads
-    branches:
-      - dev
+    branches: [dev]
 
 permissions:
   actions: read
   contents: read
 
+concurrency:
+  group: weatherkit-dev
+  cancel-in-progress: true
+
 jobs:
-  debug:
+  dev:
     uses: ./.github/workflows/dev.yml
     secrets: inherit
   deploy:
-    needs: debug
+    needs: dev
     runs-on: ubuntu-latest
     steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: artifact
-      - name: Deploy Request
-        uses: exuanbo/actions-deploy-gist@main
-        with:
-          token: ${{ secrets.GIST_TOKEN }}
-          gist_id: 862db28df04be7523476d10b61b128f2
-          gist_description: " iRingo: 🌤 WeatherKit β"
-          file_path: dist/request.dev.bundle.js
-      - name: Deploy Response
-        uses: exuanbo/actions-deploy-gist@main
-        with:
-          token: ${{ secrets.GIST_TOKEN }}
-          gist_id: 862db28df04be7523476d10b61b128f2
-          gist_description: " iRingo: 🌤 WeatherKit β"
-          file_path: dist/response.dev.bundle.js
-      - name: Deploy Surge Module
-        uses: exuanbo/actions-deploy-gist@main
-        with:
-          token: ${{ secrets.GIST_TOKEN }}
-          gist_id: 862db28df04be7523476d10b61b128f2
-          gist_description: " iRingo: 🌤 WeatherKit β"
-          file_path: dist/iRingo.WeatherKit.dev.sgmodule
-      - name: Deploy Loon Plugin
-        uses: exuanbo/actions-deploy-gist@main
-        with:
-          token: ${{ secrets.GIST_TOKEN }}
-          gist_id: 862db28df04be7523476d10b61b128f2
-          gist_description: " iRingo: 🌤 WeatherKit β"
-          file_path: dist/iRingo.WeatherKit.dev.plugin
-      - name: Deploy Quantumult X Snippet
-        uses: exuanbo/actions-deploy-gist@main
-        with:
-          token: ${{ secrets.GIST_TOKEN }}
-          gist_id: 862db28df04be7523476d10b61b128f2
-          gist_description: " iRingo: 🌤 WeatherKit β"
-          file_path: dist/iRingo.WeatherKit.dev.snippet
-      - name: Deploy Stash Override
-        uses: exuanbo/actions-deploy-gist@main
-        with:
-          token: ${{ secrets.GIST_TOKEN }}
-          gist_id: 862db28df04be7523476d10b61b128f2
-          gist_description: " iRingo: 🌤 WeatherKit β"
-          file_path: dist/iRingo.WeatherKit.dev.stoverride
+      - name: Publish scripts, settings and modules together
+        env:
+          GH_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST: 862db28df04be7523476d10b61b128f2
+        run: |
+          gh api "gists/$GIST" --jq '.files | keys' > current.json
+          node --input-type=module <<'JS'
+          import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+          const files = Object.fromEntries(readdirSync("dist").map(name => [name, { content: readFileSync(`dist/${name}`, "utf8") }]));
+          const current = JSON.parse(readFileSync("current.json", "utf8"));
+          for (const name of ["iRingo.WeatherKit.dev.plugin", "iRingo.WeatherKit.dev.PreferencePanes.json", "iRingo.WeatherKit.dev.boxjs.json"]) {
+            if (current.includes(name)) files[name] = null;
+          }
+          writeFileSync("gist.json", JSON.stringify({ files }));
+          JS
+          gh api --method PATCH "gists/$GIST" --input gist.json --silent

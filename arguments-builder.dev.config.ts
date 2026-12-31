@@ -1,17 +1,22 @@
-import { defineConfig } from "@iringo/arguments-builder";
-import { airQualityFull, api, calculateFull, dataSetsFull, logLevel, nextHourFull, storage, weatherAlerts, weatherFull } from "./arguments-builder.full.config";
+import { type ArgumentItem, defineConfig } from "@nsnanocat/arguments-builder";
+import { airQualityFull, api, calculateFull, dataSetsFull, logLevel, nextHour, storage, weatherAlerts, weatherFull } from "./arguments-builder.full.config.ts";
+
+const devArgs: ArgumentItem[] = [...dataSetsFull, ...weatherFull, ...weatherAlerts, ...nextHour, ...airQualityFull, ...calculateFull, ...api, ...storage, ...logLevel];
 
 export default defineConfig({
     output: {
+        dts: { isExported: true, path: "./src/types.d.ts" },
         surge: {
             path: "./dist/iRingo.WeatherKit.dev.sgmodule",
             template: "./template/surge.dev.handlebars",
+            transformEgern: { path: "./dist/iRingo.WeatherKit.dev.yaml" },
         },
         loon: {
-            path: "./dist/iRingo.WeatherKit.dev.plugin",
+            path: "./dist/iRingo.WeatherKit.dev.lpx",
             template: "./template/loon.dev.handlebars",
         },
         customItems: [
+            { path: "./dist/iRingo.WeatherKit.dev.srmodule", template: "./template/shadowrocket.dev.handlebars" },
             {
                 path: "./dist/iRingo.WeatherKit.dev.snippet",
                 template: "./template/quantumultx.dev.handlebars",
@@ -21,10 +26,7 @@ export default defineConfig({
                 template: "./template/stash.dev.handlebars",
             },
         ],
-        boxjsSettings: {
-            path: "./dist/iRingo.WeatherKit.dev.boxjs.json",
-            scope: "@iRingo.WeatherKit.Settings",
-        },
+        preferencePanes: [{ path: "./dist/iRingo.WeatherKit.PreferencePanes.json", scope: "@iRingo.WeatherKit.Settings" }],
     },
-    args: [...dataSetsFull, ...weatherFull, ...weatherAlerts, ...nextHourFull, ...airQualityFull, ...calculateFull, ...api, ...storage, ...logLevel],
+    args: devArgs,
 });

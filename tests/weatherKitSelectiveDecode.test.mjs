@@ -6,17 +6,10 @@ globalThis.$environment = { "surge-version": "test" };
 globalThis.$persistentStore = { read: () => null, write: () => true };
 globalThis.$argument = { LogLevel: "OFF", Storage: "database" };
 
-const [{ default: WeatherKit2 }, { FlatBufferRootProcessor }, { WK2 }, { Response }, { Response: ResponseDev }, { Console }, { default: database }] = await Promise.all([
-    import("../src/class/WeatherKit2.mjs"),
-    import("@nsnanocat/flatbuffer-root"),
-    import("@nsringo/weatherkit"),
-    import("../src/process/Response.mjs"),
-    import("../src/process/Response.dev.mjs"),
-    import("@nsnanocat/util"),
-    import("../src/function/database.mjs"),
-]);
+const [{ default: WeatherKit }, { FlatBufferRootProcessor }, { WK2 }, { Response }, { Console }] = await Promise.all([import("../src/class/WeatherKit.mjs"), import("@nsnanocat/flatbuffer-root"), import("@nsringo/weatherkit"), import("../src/process/Response.mjs"), import("@nsnanocat/util")]);
+const WeatherKit2 = WeatherKit.getProcessor("v2");
 
-const supportedRootDataSets = Object.getOwnPropertyNames(WK2.Weather.prototype).filter(dataSet => !["constructor", "__init"].includes(dataSet));
+const supportedRootDataSets = WK2.Schema.tables.Weather.filter(field => field.name !== "reserved13").map(field => field.name);
 const qWeatherAlertHtml = `<!doctype html>
 <html>
     <head><title>建邺天气预警</title></head>
@@ -106,6 +99,9 @@ const colorfulCloudsRealtimeAPI = {
 
 test("WeatherKit2 is a configured reusable root processor", () => {
     assert.ok(WeatherKit2 instanceof FlatBufferRootProcessor);
+    assert.equal(WeatherKit2, WeatherKit.getProcessor("v2"));
+    assert.equal(WeatherKit.getProcessor("v3"), WeatherKit.getProcessor("v3"));
+    assert.throws(() => WeatherKit.getProcessor("v4"), RangeError);
     assert.equal(typeof WeatherKit2.filterRootNames, "function");
     assert.equal(typeof WeatherKit2.decode, "function");
     assert.equal(typeof WeatherKit2.encode, "function");
@@ -119,7 +115,8 @@ test("selected root decode follows physical slot order, deduplicates requests, a
 });
 
 test("all current root codecs round-trip through a dynamic JSON patch", () => {
-    const sourceBytes = createWeatherRoot(supportedRootDataSets.map((_, slot) => slot));
+    const sourceBytes = createWeatherRoot(WK2.Schema.tables.Weather.map((_, slot) => slot));
+    assert.equal(supportedRootDataSets.length, 15);
     const patch = WeatherKit2.decode(new ByteBuffer(sourceBytes), supportedRootDataSets);
     const rawBody = WeatherKit2.encode(undefined, patch);
 
@@ -127,7 +124,7 @@ test("all current root codecs round-trip through a dynamic JSON patch", () => {
 });
 
 test("encode replaces patch keys while preserving untouched and future root slots", () => {
-    const sourceBytes = createWeatherRoot([4, 12]);
+    const sourceBytes = createWeatherRoot([4, 10, 11, 12, 13, 14, 15, 16]);
     const untouched = WeatherKit2.encode(new ByteBuffer(sourceBytes), {});
     assert.deepEqual(untouched, sourceBytes);
 
@@ -135,15 +132,44 @@ test("encode replaces patch keys while preserving untouched and future root slot
     const weather = WK2.Weather.getRootAsWeather(new ByteBuffer(patched));
     assert.ok(weather.forecastNextHour());
     assert.ok(weather.news());
+    for (const field of ["marineForecast", "tideEvents", "forecastPeriodic", "reserved13", "dataNotice", "forecastHighlights"]) assert.ok(weather[field](), field);
+    assert.ok(weather.bb.__offset(weather.bb_pos, 4 + 16 * 2));
     assert.notEqual(Buffer.from(patched).indexOf(sourceBytes), -1);
     assert.deepEqual(Object.keys(WeatherKit2.decode(new ByteBuffer(patched), ["forecastNextHour", "news", "futureProduct"])), ["forecastNextHour", "news"]);
+});
+
+test("WK2 preserves legacy alert bytes when rewriting other products", () => {
+    const builder = new Builder();
+    // 旧预警的槽 22、23 是相邻字节，不能按新版字符串和向量读取。
+    builder.startObject(24);
+    builder.addFieldInt8(22, 1, 0);
+    builder.addFieldInt8(23, 2, 0);
+    const alerts = WK2.WeatherAlertCollectionData.createAlertsVector(builder, [builder.endObject()]);
+    const collection = WK2.WeatherAlertCollectionData.createWeatherAlertCollectionData(builder, 0, 0, alerts);
+    WK2.Weather.startWeather(builder);
+    WK2.Weather.addWeatherAlerts(builder, collection);
+    builder.finish(WK2.Weather.endWeather(builder));
+    const source = builder.asUint8Array();
+    const { json, failures } = WeatherKit2.decodeWithReport(new ByteBuffer(source), ["weatherAlerts"]);
+    assert.deepEqual(
+        failures.map(failure => failure.name),
+        ["weatherAlerts"],
+    );
+    assert.equal(json.weatherAlerts, undefined);
+
+    const patched = WeatherKit2.encode(new ByteBuffer(source), { ...json, news: { placements: [] } });
+    const weather = WK2.Weather.getRootAsWeather(new ByteBuffer(patched));
+    assert.ok(weather.news());
+    const offset = Buffer.from(patched).indexOf(source);
+    assert.ok(offset >= 0);
+    assert.equal(weather.weatherAlerts().bb_pos, offset + WK2.Weather.getRootAsWeather(new ByteBuffer(source)).weatherAlerts().bb_pos);
 });
 
 test("encode isolates failed and unknown patch keys while compiling valid slots", () => {
     const sourceBytes = createWeatherRoot([0, 4]);
     const logs = captureConsole(() =>
         WeatherKit2.encode(new ByteBuffer(sourceBytes), {
-            airQuality: {},
+            airQuality: { pollutants: "malformed" },
             futureProduct: {},
             news: { placements: [] },
         }),
@@ -161,7 +187,7 @@ test("encode isolates failed and unknown patch keys while compiling valid slots"
 });
 
 test("decode isolates one malformed selected product and keeps other selected slots", () => {
-    const sourceBytes = createWeatherRoot([4, 5]);
+    const sourceBytes = WeatherKit2.encode(new ByteBuffer(createWeatherRoot([4])), { news: { placements: [] } });
     const originalPlacementsLength = WK2.News.prototype.placementsLength;
     let logs;
     WK2.News.prototype.placementsLength = () => {
@@ -188,11 +214,11 @@ test("slot dictionary logs debug on success, warn on opaque slots, and error on 
     assert.ok(success.debug.some(message => message.includes("WeatherKit2.encode.slots")));
     assert.ok(success.debug.some(message => message.includes("WeatherKit2.encode.assemble")));
 
-    const partial = captureConsole(() => WeatherKit2.decode(new ByteBuffer(createWeatherRoot([4, 12])), ["forecastNextHour"]));
+    const partial = captureConsole(() => WeatherKit2.decode(new ByteBuffer(createWeatherRoot([4, 13])), ["forecastNextHour"]));
     assert.equal(partial.error.length, 0);
     assert.equal(partial.warn.length, 2);
     assert.match(partial.warn[0], /WeatherKit2\.decode\.slots：已知 1\/2，读取 2\/2，失败 0\/2，未知 1\/2/);
-    assert.match(partial.warn[0], /slot#12/);
+    assert.match(partial.warn[0], /reserved13#13/);
     assert.match(partial.warn[1], /WeatherKit2\.decode\.parse：已知 1\/2，解析 1\/2，失败 0\/2，未知 1\/2/);
 
     const invalidBytes = new Uint8Array(8);
@@ -231,21 +257,18 @@ test("response only processes roots included in the requested dataSets", async (
         },
     };
     try {
-        for (const handler of [Response, ResponseDev]) {
-            const response = await runResponseHandler(
-                handler,
-                {
-                    url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/22.5431/114.0579?country=CN&dataSets=news",
-                },
-                {
-                    bodyBytes: createWeatherRoot([5]),
-                    headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-                },
-            );
-            const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["news"]);
+        const response = await runResponseHandler(
+            {
+                url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/22.5431/114.0579?country=CN&dataSets=news",
+            },
+            {
+                bodyBytes: createWeatherRoot([5]),
+                headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
+            },
+        );
+        const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["news"]);
 
-            assert.ok(decoded.news);
-        }
+        assert.ok(decoded.news);
     } finally {
         globalThis.$argument = originalArgument;
         globalThis.$httpClient = originalHttpClient;
@@ -266,22 +289,19 @@ test("response skips requested roots disabled by the user settings", async () =>
         },
     };
     try {
-        for (const handler of [Response, ResponseDev]) {
-            const response = await runResponseHandler(
-                handler,
-                {
-                    url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/22.5431/114.0579?country=CN&dataSets=currentWeather,news",
-                },
-                {
-                    bodyBytes: createWeatherRoot([1, 5]),
-                    headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-                },
-            );
-            const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["currentWeather", "news"]);
+        const response = await runResponseHandler(
+            {
+                url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/22.5431/114.0579?country=CN&dataSets=currentWeather,news",
+            },
+            {
+                bodyBytes: createWeatherRoot([1, 5]),
+                headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
+            },
+        );
+        const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["currentWeather", "news"]);
 
-            assert.ok(decoded.currentWeather);
-            assert.ok(decoded.news);
-        }
+        assert.ok(decoded.currentWeather);
+        assert.ok(decoded.news);
     } finally {
         globalThis.$argument = originalArgument;
         globalThis.$httpClient = originalHttpClient;
@@ -292,7 +312,7 @@ test("response skips requested roots disabled by the user settings", async () =>
 
 test("response does not expand a partial request to all configured roots", async () => {
     const originalArgument = globalThis.$argument;
-    const originalDecode = WeatherKit2.decode;
+    const originalDecode = WeatherKit2.decodeWithReport;
     let decodedRootNames;
     globalThis.$argument = {
         DataSets: ["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "weatherAlerts"],
@@ -300,24 +320,22 @@ test("response does not expand a partial request to all configured roots", async
         Storage: "Argument",
         Weather: { Replace: [] },
     };
-    WeatherKit2.decode = (byteBuffer, rootNames) => {
+    WeatherKit2.decodeWithReport = (byteBuffer, rootNames) => {
         decodedRootNames = rootNames;
         return originalDecode.call(WeatherKit2, byteBuffer, rootNames);
     };
     try {
-        for (const handler of [Response, ResponseDev]) {
-            await handler(
-                {
-                    url: "https://weatherkit.apple.com/api/v2/weather/en-US/22.5431/114.0579?dataSets=airQuality,currentWeather",
-                },
-                {
-                    bodyBytes: createWeatherRoot([0, 1]),
-                    headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-                },
-            );
-        }
+        await Response(
+            {
+                url: "https://weatherkit.apple.com/api/v2/weather/en-US/22.5431/114.0579?dataSets=airQuality,currentWeather",
+            },
+            {
+                bodyBytes: createWeatherRoot([0, 1]),
+                headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
+            },
+        );
     } finally {
-        WeatherKit2.decode = originalDecode;
+        WeatherKit2.decodeWithReport = originalDecode;
         globalThis.$argument = originalArgument;
     }
 
@@ -337,22 +355,19 @@ test("response preserves requested roots when no dataSets are configured", async
         },
     };
     try {
-        for (const handler of [Response, ResponseDev]) {
-            const response = await runResponseHandler(
-                handler,
-                {
-                    url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/22.5431/114.0579?country=CN&dataSets=forecastNextHour,news",
-                },
-                {
-                    bodyBytes: originalBytes,
-                    headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-                },
-            );
-            const responseBytes = new Uint8Array(response.body);
+        const response = await runResponseHandler(
+            {
+                url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/22.5431/114.0579?country=CN&dataSets=forecastNextHour,news",
+            },
+            {
+                bodyBytes: originalBytes,
+                headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
+            },
+        );
+        const responseBytes = new Uint8Array(response.body);
 
-            assert.deepEqual(responseBytes, originalBytes);
-            assert.deepEqual(Object.keys(WeatherKit2.decode(new ByteBuffer(responseBytes), ["forecastNextHour", "news"])), ["forecastNextHour", "news"]);
-        }
+        assert.deepEqual(responseBytes, originalBytes);
+        assert.deepEqual(Object.keys(WeatherKit2.decode(new ByteBuffer(responseBytes), ["forecastNextHour", "news"])), ["forecastNextHour", "news"]);
     } finally {
         globalThis.$argument = originalArgument;
         globalThis.$httpClient = originalHttpClient;
@@ -361,32 +376,16 @@ test("response preserves requested roots when no dataSets are configured", async
     assert.equal(requestCount, 0);
 });
 
-test("response maps configured dataSets to FlatBuffer root names before decoding", async () => {
+test("non-injectable products remain opaque even when explicitly configured", async () => {
     const originalArgument = globalThis.$argument;
-    const originalDecode = WeatherKit2.decode;
-    let decodedRootNames;
     globalThis.$argument = { DataSets: ["weatherChange", "trendComparison"], LogLevel: "OFF", Storage: "Argument" };
-    WeatherKit2.decode = (byteBuffer, rootNames) => {
-        decodedRootNames = rootNames;
-        return originalDecode.call(WeatherKit2, byteBuffer, rootNames);
-    };
+    const bytes = createWeatherRoot([7, 8]);
     try {
-        await Response(
-            {
-                url: "https://weatherkit.apple.com/api/v2/weather/en-US/22.5431/114.0579?dataSets=weatherChange,trendComparison",
-            },
-            {
-                bodyBytes: createWeatherRoot([7, 8]),
-                headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-            },
-        );
+        const result = await Response({ url: "https://weatherkit.apple.com/api/v2/weather/en-US/22.5431/114.0579?dataSets=weatherChange,trendComparison" }, { bodyBytes: bytes, headers: { "Content-Type": "application/vnd.apple.flatbuffer" } });
+        assert.deepEqual(result.body, bytes);
     } finally {
-        WeatherKit2.decode = originalDecode;
         globalThis.$argument = originalArgument;
     }
-
-    assert.deepEqual(decodedRootNames, [database.WeatherKit.Configs.DataSets.weatherChange, database.WeatherKit.Configs.DataSets.trendComparison]);
-    assert.deepEqual(decodedRootNames, ["weatherChanges", "historicalComparisons"]);
 });
 
 test("response preserves the user-supplied QWeather Alert API path", async () => {
@@ -415,39 +414,37 @@ test("response preserves the user-supplied QWeather Alert API path", async () =>
             const originalDecoded = WeatherKit2.decode(new ByteBuffer(originalBytes), ["weatherAlerts"]);
             const expectedDetailsUrl = "https://weatherkit.apple.com/alertDetails/index.html?ids=31.23,121.47&lang=zh-CN&party=QWeather";
             const expectedEndTime = originalDecoded.weatherAlerts.alerts[0].expireTime;
-            for (const handler of [Response, ResponseDev]) {
-                const request = {
-                    headers: {},
-                    url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/31.23/121.47?timezone=Asia%2FShanghai&country=CN&dataSets=weatherAlerts",
-                };
-                const response = await runResponseHandler(handler, request, {
-                    bodyBytes: originalBytes,
-                    headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-                });
-                const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
+            const request = {
+                headers: {},
+                url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/31.23/121.47?timezone=Asia%2FShanghai&country=CN&dataSets=weatherAlerts",
+            };
+            const response = await runResponseHandler(request, {
+                bodyBytes: originalBytes,
+                headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
+            });
+            const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
 
-                assert.equal(sourceRequest.url, "https://devapi.qweather.com/weatheralert/v1/current/31.23/121.47?lang=zh-hans", providerName);
-                assert.equal(sourceRequest.headers["X-QW-Api-Key"], "user-token", providerName);
-                assert.equal(decoded.weatherAlerts.detailsUrl, expectedDetailsUrl, providerName);
-                assert.equal(decoded.weatherAlerts.metadata.attributionUrl, expectedAttributionUrl, providerName);
-                assert.equal(decoded.weatherAlerts.metadata.readTime, originalDecoded.weatherAlerts.metadata.readTime, providerName);
-                assert.equal(decoded.weatherAlerts.metadata.reportedTime, originalDecoded.weatherAlerts.metadata.reportedTime, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].detailsUrl, originalDecoded.weatherAlerts.alerts[0].detailsUrl, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].attributionUrl, originalDecoded.weatherAlerts.alerts[0].attributionUrl, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].areaId, qWeatherHighTemperatureAlert.areaId, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].areaName, qWeatherHighTemperatureAlert.areaName, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].description, "高温橙色预警", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].eventOnsetTime, expectedOnsetTime, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].eventEndTime, expectedEndTime, providerName);
-                assert.deepEqual(decoded.weatherAlerts.alerts[0].responses, ["AVOID", "PREPARE"], providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].certainty, "UNKNOWN", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].importance, "HIGH", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].severity, "SEVERE", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].significance, "UNKNOWN", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].urgency, "UNKNOWN", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].source, originalDecoded.weatherAlerts.alerts[0].source, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].issuedTime, originalDecoded.weatherAlerts.alerts[0].issuedTime, providerName);
-            }
+            assert.equal(sourceRequest.url, "https://devapi.qweather.com/weatheralert/v1/current/31.23/121.47?lang=zh-hans", providerName);
+            assert.equal(sourceRequest.headers["X-QW-Api-Key"], "user-token", providerName);
+            assert.equal(decoded.weatherAlerts.detailsUrl, expectedDetailsUrl, providerName);
+            assert.equal(decoded.weatherAlerts.metadata.attributionUrl, expectedAttributionUrl, providerName);
+            assert.equal(decoded.weatherAlerts.metadata.readTime, originalDecoded.weatherAlerts.metadata.readTime, providerName);
+            assert.equal(decoded.weatherAlerts.metadata.reportedTime, originalDecoded.weatherAlerts.metadata.reportedTime, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].detailsUrl, originalDecoded.weatherAlerts.alerts[0].detailsUrl, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].attributionUrl, originalDecoded.weatherAlerts.alerts[0].attributionUrl, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].areaId, qWeatherHighTemperatureAlert.areaId, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].areaName, qWeatherHighTemperatureAlert.areaName, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].description, "高温橙色预警", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].eventOnsetTime, expectedOnsetTime, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].eventEndTime, expectedEndTime, providerName);
+            assert.deepEqual(decoded.weatherAlerts.alerts[0].responses, ["AVOID", "PREPARE"], providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].certainty, "UNKNOWN", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].importance, "HIGH", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].severity, "SEVERE", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].significance, "UNKNOWN", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].urgency, "UNKNOWN", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].source, originalDecoded.weatherAlerts.alerts[0].source, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].issuedTime, originalDecoded.weatherAlerts.alerts[0].issuedTime, providerName);
         }
     } finally {
         globalThis.$argument = originalArgument;
@@ -474,26 +471,23 @@ test("response selects ColorfulClouds v2.6 alerts explicitly", async () => {
     };
 
     try {
-        for (const handler of [Response, ResponseDev]) {
-            const originalBytes = createWeatherAlertRoot("国家预警信息发布中心");
-            const response = await runResponseHandler(
-                handler,
-                {
-                    headers: {},
-                    url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/31.23/121.47?timezone=Asia%2FShanghai&country=CN&dataSets=weatherAlerts",
-                },
-                {
-                    bodyBytes: originalBytes,
-                    headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-                },
-            );
-            const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
+        const originalBytes = createWeatherAlertRoot("国家预警信息发布中心");
+        const response = await runResponseHandler(
+            {
+                headers: {},
+                url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/31.23/121.47?timezone=Asia%2FShanghai&country=CN&dataSets=weatherAlerts",
+            },
+            {
+                bodyBytes: originalBytes,
+                headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
+            },
+        );
+        const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
 
-            assert.equal(sourceUrl.toString(), "https://api.caiyunapp.com/v2.6/colorful-token/121.47,31.23/realtime?lang=zh_CN&alert=true");
-            assert.equal(decoded.weatherAlerts.metadata.attributionUrl, "https://www.caiyunapp.com/h5");
-            assert.equal(decoded.weatherAlerts.detailsUrl, "https://weatherkit.apple.com/alertDetails/index.html?ids=31.23,121.47&lang=zh-CN&party=ColorfulClouds");
-            assert.equal(decoded.weatherAlerts.alerts[0].description, "高温橙色预警");
-        }
+        assert.equal(sourceUrl.toString(), "https://api.caiyunapp.com/v2.6/colorful-token/121.47,31.23/realtime?lang=zh_CN&alert=true");
+        assert.equal(decoded.weatherAlerts.metadata.attributionUrl, "https://www.caiyunapp.com/h5");
+        assert.equal(decoded.weatherAlerts.detailsUrl, "https://weatherkit.apple.com/alertDetails/index.html?ids=31.23,121.47&lang=zh-CN&party=ColorfulClouds");
+        assert.equal(decoded.weatherAlerts.alerts[0].description, "高温橙色预警");
     } finally {
         globalThis.$argument = originalArgument;
         globalThis.$httpClient = originalHttpClient;
@@ -526,38 +520,36 @@ test("response derives QWeather HTML alerts and the internal details URL from th
             const originalBytes = createWeatherAlertRoot(providerName);
             const originalDecoded = WeatherKit2.decode(new ByteBuffer(originalBytes), ["weatherAlerts"]);
             const expectedEndTime = originalDecoded.weatherAlerts.alerts[0].expireTime;
-            for (const handler of [Response, ResponseDev]) {
-                const request = {
-                    headers: {},
-                    url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/31.23/121.47?timezone=Asia%2FShanghai&country=CN&dataSets=weatherAlerts",
-                };
-                const response = await runResponseHandler(handler, request, {
-                    bodyBytes: originalBytes,
-                    headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-                });
-                const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
+            const request = {
+                headers: {},
+                url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/31.23/121.47?timezone=Asia%2FShanghai&country=CN&dataSets=weatherAlerts",
+            };
+            const response = await runResponseHandler(request, {
+                bodyBytes: originalBytes,
+                headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
+            });
+            const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
 
-                assert.equal(sourceUrl.toString(), "https://www.qweather.com/severe-weather/jian'an-101180407.html?from=AppleWeatherService", providerName);
-                assert.equal(decoded.weatherAlerts.detailsUrl, expectedDetailsUrl, providerName);
-                assert.equal(decoded.weatherAlerts.metadata.attributionUrl, expectedAttributionUrl, providerName);
-                assert.equal(decoded.weatherAlerts.metadata.readTime, originalDecoded.weatherAlerts.metadata.readTime, providerName);
-                assert.equal(decoded.weatherAlerts.metadata.reportedTime, originalDecoded.weatherAlerts.metadata.reportedTime, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].detailsUrl, originalDecoded.weatherAlerts.alerts[0].detailsUrl, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].attributionUrl, originalDecoded.weatherAlerts.alerts[0].attributionUrl, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].areaId, "101180407", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].areaName, "建邺", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].description, "高温橙色预警", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].eventOnsetTime, expectedOnsetTime, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].eventEndTime, expectedEndTime, providerName);
-                assert.deepEqual(decoded.weatherAlerts.alerts[0].responses, ["AVOID"], providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].certainty, "UNKNOWN", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].importance, "HIGH", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].severity, "SEVERE", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].significance, "UNKNOWN", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].urgency, "UNKNOWN", providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].source, originalDecoded.weatherAlerts.alerts[0].source, providerName);
-                assert.equal(decoded.weatherAlerts.alerts[0].issuedTime, originalDecoded.weatherAlerts.alerts[0].issuedTime, providerName);
-            }
+            assert.equal(sourceUrl.toString(), "https://www.qweather.com/severe-weather/jian'an-101180407.html?from=AppleWeatherService", providerName);
+            assert.equal(decoded.weatherAlerts.detailsUrl, expectedDetailsUrl, providerName);
+            assert.equal(decoded.weatherAlerts.metadata.attributionUrl, expectedAttributionUrl, providerName);
+            assert.equal(decoded.weatherAlerts.metadata.readTime, originalDecoded.weatherAlerts.metadata.readTime, providerName);
+            assert.equal(decoded.weatherAlerts.metadata.reportedTime, originalDecoded.weatherAlerts.metadata.reportedTime, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].detailsUrl, originalDecoded.weatherAlerts.alerts[0].detailsUrl, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].attributionUrl, originalDecoded.weatherAlerts.alerts[0].attributionUrl, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].areaId, "101180407", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].areaName, "建邺", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].description, "高温橙色预警", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].eventOnsetTime, expectedOnsetTime, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].eventEndTime, expectedEndTime, providerName);
+            assert.deepEqual(decoded.weatherAlerts.alerts[0].responses, ["AVOID"], providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].certainty, "UNKNOWN", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].importance, "HIGH", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].severity, "SEVERE", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].significance, "UNKNOWN", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].urgency, "UNKNOWN", providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].source, originalDecoded.weatherAlerts.alerts[0].source, providerName);
+            assert.equal(decoded.weatherAlerts.alerts[0].issuedTime, originalDecoded.weatherAlerts.alerts[0].issuedTime, providerName);
         }
     } finally {
         globalThis.$argument = originalArgument;
@@ -583,22 +575,19 @@ test("response preserves the original WeatherAlert slot when WeatherKit is selec
     try {
         const originalBytes = createWeatherAlertRoot();
         const originalDecoded = WeatherKit2.decode(new ByteBuffer(originalBytes), ["weatherAlerts"]);
-        for (const handler of [Response, ResponseDev]) {
-            const response = await runResponseHandler(
-                handler,
-                {
-                    headers: {},
-                    url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/31.23/121.47?timezone=Asia%2FShanghai&country=CN&dataSets=weatherAlerts",
-                },
-                {
-                    bodyBytes: originalBytes,
-                    headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-                },
-            );
-            const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
+        const response = await runResponseHandler(
+            {
+                headers: {},
+                url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/31.23/121.47?timezone=Asia%2FShanghai&country=CN&dataSets=weatherAlerts",
+            },
+            {
+                bodyBytes: originalBytes,
+                headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
+            },
+        );
+        const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
 
-            assert.deepEqual(decoded.weatherAlerts, originalDecoded.weatherAlerts);
-        }
+        assert.deepEqual(decoded.weatherAlerts, originalDecoded.weatherAlerts);
     } finally {
         globalThis.$argument = originalArgument;
         globalThis.$httpClient = originalHttpClient;
@@ -609,25 +598,23 @@ test("response does not rewrite weatherAlerts without a supported QWeather sever
     const originalBytes = createWeatherAlertRoot("The Weather Channel", "https://weather.com/alerts/example");
     const originalDecoded = WeatherKit2.decode(new ByteBuffer(originalBytes), ["weatherAlerts"]);
 
-    for (const handler of [Response, ResponseDev]) {
-        const request = {
-            headers: {},
-            url: "https://weatherkit.apple.com/api/v2/weather/en-US/32.115/118.814?timezone=Asia%2FShanghai&country=US&dataSets=weatherAlerts",
-        };
-        const response = await runResponseHandler(handler, request, {
-            bodyBytes: originalBytes,
-            headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
-        });
-        const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
+    const request = {
+        headers: {},
+        url: "https://weatherkit.apple.com/api/v2/weather/en-US/32.115/118.814?timezone=Asia%2FShanghai&country=US&dataSets=weatherAlerts",
+    };
+    const response = await runResponseHandler(request, {
+        bodyBytes: originalBytes,
+        headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
+    });
+    const decoded = WeatherKit2.decode(new ByteBuffer(new Uint8Array(response.body)), ["weatherAlerts"]);
 
-        assert.equal(decoded.weatherAlerts.detailsUrl, originalDecoded.weatherAlerts.detailsUrl);
-        assert.equal(decoded.weatherAlerts.metadata.attributionUrl, originalDecoded.weatherAlerts.metadata.attributionUrl);
-        assert.equal(decoded.weatherAlerts.alerts[0].detailsUrl, originalDecoded.weatherAlerts.alerts[0].detailsUrl);
-        assert.equal(decoded.weatherAlerts.alerts[0].attributionUrl, originalDecoded.weatherAlerts.alerts[0].attributionUrl);
-    }
+    assert.equal(decoded.weatherAlerts.detailsUrl, originalDecoded.weatherAlerts.detailsUrl);
+    assert.equal(decoded.weatherAlerts.metadata.attributionUrl, originalDecoded.weatherAlerts.metadata.attributionUrl);
+    assert.equal(decoded.weatherAlerts.alerts[0].detailsUrl, originalDecoded.weatherAlerts.alerts[0].detailsUrl);
+    assert.equal(decoded.weatherAlerts.alerts[0].attributionUrl, originalDecoded.weatherAlerts.alerts[0].attributionUrl);
 });
 
-test("development response preserves a disabled non-injection root as opaque data", async () => {
+test("response preserves a disabled non-injection root as opaque data", async () => {
     const originalBytes = WeatherKit2.encode(undefined, {
         news: {
             metadata: {
@@ -645,7 +632,7 @@ test("development response preserves a disabled non-injection root as opaque dat
     globalThis.$request = request;
     let response;
     try {
-        response = await ResponseDev(request, {
+        response = await Response(request, {
             bodyBytes: originalBytes,
             headers: { "Content-Type": "application/vnd.apple.flatbuffer" },
         });
@@ -706,10 +693,8 @@ function createWeatherAlertRoot(providerName = "国家预警信息发布中心",
                     source: "国家预警信息发布中心",
                     token: "11B09",
                     urgency: "UNKNOWN",
-                    unknown23: 0,
-                    unknown24: 0,
-                    unknown25: 0,
-                    unknown26: 0,
+                    area: "南京市",
+                    eventTexts: [{ language: "zh-CN", message: "高温" }],
                 },
             ],
             detailsUrl: qWeatherUrl,
@@ -722,11 +707,11 @@ function createEmptyTable(builder) {
     return builder.endObject();
 }
 
-async function runResponseHandler(handler, request, response) {
+async function runResponseHandler(request, response) {
     const previousRequest = globalThis.$request;
     globalThis.$request = request;
     try {
-        return await handler(request, response);
+        return await Response(request, response);
     } finally {
         globalThis.$request = previousRequest;
     }
@@ -755,3 +740,41 @@ function captureConsole(run) {
         Console.warn = original.warn;
     }
 }
+
+test("WK2 injects missing next-hour data once and leaves an unreadable product intact", async t => {
+    t.mock.method(Date, "now", () => Date.parse(qWeatherMinutelyAPI.updateTime));
+    const previous = globalThis.$argument;
+    const http = globalThis.$httpClient;
+    let calls = 0;
+    globalThis.$argument = { DataSets: ["forecastNextHour"], LogLevel: "OFF", NextHour: { Provider: "QWeather" }, Storage: "Argument" };
+    globalThis.$httpClient = {
+        get(_request, callback) {
+            calls++;
+            callback(undefined, { headers: {}, status: 200 }, JSON.stringify(qWeatherMinutelyAPI));
+        },
+    };
+    const request = { url: "https://weatherkit.apple.com/api/v2/weather/zh-Hans-CN/22.5431/114.0579?dataSets=forecastNextHour,forecastNextHour" };
+    const headers = { "Content-Type": "application/vnd.apple.flatbuffer" };
+    try {
+        const source = createWeatherRoot([5, 13, 14]);
+        const filled = await runResponseHandler(request, { headers, bodyBytes: source });
+        const root = WK2.Weather.getRootAsWeather(new ByteBuffer(filled.body));
+        assert.equal(root.forecastNextHour().minutesLength(), 5);
+        assert.ok(root.reserved13());
+        assert.ok(root.dataNotice());
+        assert.equal(calls, 1);
+
+        const intact = await runResponseHandler(request, { headers, bodyBytes: filled.body });
+        assert.deepEqual(intact.body, filled.body);
+        const damaged = filled.body.slice();
+        const buffer = new ByteBuffer(damaged);
+        const nextHour = WK2.Weather.getRootAsWeather(buffer).forecastNextHour();
+        buffer.writeUint32(nextHour.bb_pos + buffer.__offset(nextHour.bb_pos, 14), 0);
+        const result = await runResponseHandler(request, { headers, bodyBytes: damaged });
+        assert.deepEqual(result.body, damaged);
+        assert.equal(calls, 1);
+    } finally {
+        globalThis.$argument = previous;
+        globalThis.$httpClient = http;
+    }
+});

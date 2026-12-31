@@ -1,29 +1,15 @@
 ### 🆕 New Features
-  * 新增 WeatherKit v3 天气接口支持：当前天气、逐日与逐小时预报、下一小时降水、气象预警和空气质量均可替换或补齐，行为与 v2 对齐。
-  * Surge、Loon、Quantumult X、Stash 与 Egern 正式版模块新增 `api.v3.weather` 响应规则，与 v2 拆分匹配。
-  * 兼容 v3 接口返回 JSON 时的数据替换，不修改请求 Accept。
-  * 各平台模块的 QUIC 拦截规则排除 Apple Relay（`mask-api.icloud.com`）；Quantumult X 不支持复合规则语法，维持原样。
-
-### 🛠️ Bug Fixes
-  * 修复彩云云量分数未换算为百分比即取整的问题。 @hhh2210
-  * 修复和风天气 CO 浓度的重复换算问题：仅在明确标注 mg/m3 时换算为 µg/m3。 @hhhoratioxu
-  * 修复空气质量指数在边界值附近可能被错误分类的问题。 @hhhoratioxu
-  * 修复 Quantumult X 响应状态处理异常。
-  * 修复 iOS 27.3 上当前天气、逐日与逐小时预报无法替换的问题。
-  * 修复彩云与和风数据源在 v3 接口下天气替换失败的问题，并完善彩云风向兼容。
-  * 改进 v3 异常天气产品的处理：单个产品读取失败时保留 Apple 原始数据，不影响其他产品。
-  * 补齐仓库托管数据源的 v3 图标资源与 WAQI v3 图标分支。
-  * 修复 v3 请求中经纬度类型错误导致和风天气的实况、逐日预报、逐小时预报和下一小时降水无法替换的问题（[#117](https://github.com/NSRingo/WeatherKit/pull/117) @s3qazx）。
-  * 修复 Shadowrocket Rewrite 订阅模块未转发 v3 天气请求的问题（[#119](https://github.com/NSRingo/WeatherKit/pull/119) @wiiiind），并补齐 `v1/airQualityScale` 转发规则。
-
-### 🔣 Dependencies
-  * `@nsringo/weatherkit` 从 `2.1.1` 更新至 `2.2.0`。
-  * 更新 `@nsnanocat/flatbuffer-root` 至 `1.1.0`。
-  * 更新 `@nsnanocat/util` 至 `2.7.5`。
+  * WeatherKit 接入[官网偏好面板](https://nsringo.github.io/preferences/)。启用脚本模块和 HTTPS 解密后，在同一设备上打开面板，选择显示版本号的 WeatherKit，即可调整天气数据源、空气质量算法、天气预警和 API 凭据。修改会自动保存，并与 BoxJs 共用。
+  * 新增 Shadowrocket 脚本版，现与 Surge、Loon、Quantumult X、Stash 和 Egern 一同支持偏好面板。纯 Rewrite 订阅仍可独立使用，不提供面板。
 
 ### ‼️ Breaking Changes
-  * none
+  * 配置类型默认改为 `PersistentStore`，依次读取持久化设置、模块参数和脚本默认值。已选 `Argument` 的用户仍以模块参数为准，如需优先使用面板或 BoxJs 的设置，请在模块参数中切换为 `PersistentStore`。`database` 只使用脚本默认值。
+  * Loon 开发版订阅从 `.plugin` 迁移到 [`.lpx`](https://gist.githubusercontent.com/VirgilClyne/862db28df04be7523476d10b61b128f2/raw/iRingo.WeatherKit.dev.lpx)。使用旧开发版订阅的用户请重新订阅，正式版地址不变。
 
 ### 🔄 Other Changes
-  * `Storage` 选项仅可通过 `$argument` 设置（BoxJs 不再显示），默认值为 `Argument`：配置优先级 database -> PersistentStore (BoxJs) -> $argument；不支持 $argument 的平台不受此选项影响。
-  * 移除天气地图拦截规则。
+  * 正式版偏好面板和 BoxJs 提供相同的 11 项设置，覆盖 6 个数据集。开发版面板保留 21 项设置和 10 个数据集，并新增 Egern 开发版模块。
+  * 模块随版本加载对应的面板配置。更新脚本模块后，可在面板首页查看安装的版本。
+
+### 🔣 Dependencies
+  * 参数构建器从 `@iringo/arguments-builder` 1.8.5 迁移至 `@nsnanocat/arguments-builder` 1.8.7。
+  * 将 `@nsnanocat/arguments-builder` 从 `1.8.7` 升级至 `2.0.1` 并锁定版本。新版构建器可直接生成偏好面板和 BoxJs 设置。

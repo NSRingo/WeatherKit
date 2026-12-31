@@ -1,5 +1,6 @@
 import { Console } from "@nsnanocat/util";
-import { WK2 } from "@nsringo/weatherkit";
+import { WK2, WK3 } from "@nsringo/weatherkit";
+import Weather from "./Weather.mjs";
 
 export default class ForecastNextHour {
     Name = "ForecastNextHour";
@@ -191,13 +192,14 @@ export default class ForecastNextHour {
     }
 
     /**
-     * 生成摘要列表；仅 condition 形态按目标协议版本分流：v2 标量字符串，v3 字符串数组（枚举向量），其余生成逻辑公共。
-     * Generate the summary list; only the condition shape switches by target protocol version: scalar string for v2, string array (enum vector) for v3. All other generation logic is shared.
+     * 按协议版本生成降水类型，末段统一省略结束时间。
+     * Use version-specific precipitation types and omit the final segment's end time.
      * @param {Array} minutes - 分钟数组 / Minutes array.
-     * @param {"v2"|"v3"} [version="v2"] - 目标协议版本 / Target protocol version.
+     * @param {"v2"|"v3"} version - 目标协议版本 / Target protocol version.
+     * @param {"flatbuffer"|"json"} format - 响应格式 / Response format.
      * @returns {Array} 摘要数组 / Summary array.
      */
-    static Summary(minutes = [], version = "v2") {
+    static Summary(minutes, version, format) {
         Console.info("☑️ Summary");
         const Summaries = [];
         const Summary = {
@@ -217,16 +219,7 @@ export default class ForecastNextHour {
             switch (i) {
                 case 0: // 第一个
                     Summary.startTime = minute.startTime;
-                    // condition 只关心降水类型，不关心具体强弱描述；形态按目标版本分流：v2 标量，v3 数组（枚举向量）
-                    switch (version) {
-                        case "v3":
-                            Summary.condition = [minute.summaryCondition];
-                            break;
-                        case "v2":
-                        default:
-                            Summary.condition = minute.summaryCondition;
-                            break;
-                    }
+                    Summary.condition = Weather.ConditionValue(minute.summaryCondition, version, format);
                     Summary.precipitationChance = minute.precipitationChance;
                     Summary.precipitationIntensity = minute.precipitationIntensity;
                     //Summary.beginCondition = minute.condition;
@@ -235,7 +228,7 @@ export default class ForecastNextHour {
                     Summary.clear = minute.clear;
                     break;
                 case Length - 1: // 最后一个
-                    Summary.endTime = 0; // ⚠️空值必须写零！
+                    Summary.endTime = undefined;
                     //Summary.endCondition = minute.condition;
                     Summary.clear = minute.clear;
                     Console.debug(`Summaries[${i}]`, JSON.stringify({ ...minute, ...Summary }, null, 2));
@@ -251,16 +244,7 @@ export default class ForecastNextHour {
 
                         // 开始新的summary
                         Summary.startTime = minute.startTime;
-                        // condition 只关心降水类型，不关心具体强弱描述；形态按目标版本分流：v2 标量，v3 数组（枚举向量）
-                        switch (version) {
-                            case "v3":
-                                Summary.condition = [minute.summaryCondition];
-                                break;
-                            case "v2":
-                            default:
-                                Summary.condition = minute.summaryCondition;
-                                break;
-                        }
+                        Summary.condition = Weather.ConditionValue(minute.summaryCondition, version, format);
                         Summary.precipitationChance = minute.precipitationChance;
                         Summary.precipitationIntensity = minute.precipitationIntensity;
                         //Summary.beginCondition = minute.condition;
@@ -281,98 +265,276 @@ export default class ForecastNextHour {
         return Summaries;
     }
 
-    static Condition(summaries = []) {
+    static Condition(summaries, version) {
         Console.info("☑️ Condition");
         const Conditions = [];
-        if (!summaries.length) {
-            Console.debug(`Conditions: ${JSON.stringify(Conditions, null, 2)}`);
-            Console.info("✅ Condition");
-            return Conditions;
-        }
-
-        // Summary() emits alternating clear/precipitation runs. Preserve the
-        // previous empty result for unsupported direct callers that violate it.
-        for (let i = 1; i < summaries.length; i++) {
-            if (summaries[i - 1].clear === summaries[i].clear) {
-                Console.warn("Condition", `Adjacent summaries have the same clear state at indexes ${i - 1} and ${i}`);
-                Console.debug(`Conditions: ${JSON.stringify(Conditions, null, 2)}`);
-                Console.info("✅ Condition");
-                return Conditions;
-            }
-        }
-
-        for (let i = 0; i < summaries.length; i++) {
-            const current = summaries[i];
-            const next = summaries[i + 1];
-            const afterNext = summaries[i + 2];
-
-            if (current.clear) {
-                if (!next) {
-                    Conditions.push({
-                        beginCondition: current.maxCondition,
-                        endCondition: current.maxCondition,
-                        forecastToken: "CLEAR",
-                        parameters: [],
-                        startTime: current.startTime,
-                        endTime: 0,
-                    });
-                } else if (afterNext) {
-                    Conditions.push({
-                        beginCondition: next.maxCondition,
-                        endCondition: next.maxCondition,
-                        forecastToken: "START_STOP",
-                        parameters: [
-                            { date: next.startTime, type: "FIRST_AT" },
-                            { date: next.endTime, type: "SECOND_AT" },
-                        ],
-                        startTime: current.startTime,
-                        endTime: current.endTime,
-                    });
-                } else {
-                    Conditions.push({
-                        beginCondition: next.maxCondition,
-                        endCondition: next.maxCondition,
-                        forecastToken: "START",
-                        parameters: [{ date: next.startTime, type: "FIRST_AT" }],
-                        startTime: current.startTime,
-                        endTime: current.endTime,
-                    });
-                }
-            } else if (!next) {
+        // 先通过 summaries 定基调
+        switch (summaries.map(summary => summary.clear).join("|")) {
+            case "true": {
+                // 全程 CLEAR, 无降水, 是 CLEAR
+                const CLEAR = summaries[0]; // CLEAR 时期
+                // CLEAR 期间显示为 CLEAR
                 Conditions.push({
-                    beginCondition: current.maxCondition,
-                    endCondition: current.maxCondition,
+                    beginCondition: CLEAR.maxCondition,
+                    endCondition: CLEAR.maxCondition,
+                    forecastToken: "CLEAR",
+                    parameters: [],
+                    startTime: CLEAR.startTime,
+                    endTime: undefined, // CLEAR 期间
+                });
+                break;
+            }
+            case "false": {
+                // 全程 RAIN, 有降水, 是 CONSTANT
+                const CONSTANT = summaries[0]; // CONSTANT 时期
+                // CONSTANT 期间显示为 CONSTANT
+                Conditions.push({
+                    beginCondition: CONSTANT.maxCondition,
+                    endCondition: CONSTANT.maxCondition,
                     forecastToken: "CONSTANT",
                     parameters: [],
-                    startTime: current.startTime,
-                    endTime: 0,
+                    startTime: CONSTANT.startTime, // CONSTANT 期间
+                    endTime: undefined, // CONSTANT 期间
                 });
-            } else if (afterNext) {
+                break;
+            }
+            case "true|false": {
+                // 先 CLEAR 后降水, 是 START
+                const CLEAR = summaries[0]; // START 时期
+                const START = summaries[1]; // CONSTANT 时期
+                // CLEAR 期间显示为 START
                 Conditions.push({
-                    beginCondition: current.maxCondition,
-                    endCondition: afterNext.maxCondition,
+                    beginCondition: START.maxCondition,
+                    endCondition: START.maxCondition,
+                    forecastToken: "START",
+                    parameters: [{ date: START.startTime, type: "FIRST_AT" }], // 降水开始时
+                    startTime: CLEAR.startTime, // CLEAR 期间
+                    endTime: CLEAR.endTime, // CLEAR 期间
+                });
+                // START 期间显示为 CONSTANT
+                Conditions.push({
+                    beginCondition: START.maxCondition,
+                    endCondition: START.maxCondition,
+                    forecastToken: "CONSTANT",
+                    parameters: [],
+                    startTime: START.startTime, // START 期间
+                    endTime: undefined, // START 期间
+                });
+                break;
+            }
+            case "false|true": {
+                // 先降水后 CLEAR, 是 STOP
+                const STOP = summaries[0]; // STOP 时期
+                const CLEAR = summaries[1]; // CLEAR 时期
+                // STOP 期间显示为 STOP
+                Conditions.push({
+                    beginCondition: STOP.maxCondition,
+                    endCondition: STOP.maxCondition,
+                    forecastToken: "STOP",
+                    parameters: [{ date: STOP.endTime, type: "FIRST_AT" }], // 降水结束时
+                    startTime: STOP.startTime, // STOP 期间
+                    endTime: STOP.endTime, // STOP 期间
+                });
+                // CLEAR 期间显示为 CLEAR
+                Conditions.push({
+                    beginCondition: CLEAR.maxCondition,
+                    endCondition: CLEAR.maxCondition,
+                    forecastToken: "CLEAR",
+                    parameters: [],
+                    startTime: CLEAR.startTime, // CLEAR 期间
+                    endTime: undefined, // CLEAR 期间
+                });
+                break;
+            }
+            case "false|true|false": {
+                // 先降水后 CLEAR, 再降水, 是 STOP_START
+                const STOP = summaries[0]; // STOP 时期
+                const CLEAR = summaries[1]; // START 时期
+                const START = summaries[2]; // START 时期
+                // STOP 期间显示为 STOP_START
+                Conditions.push({
+                    beginCondition: STOP.maxCondition, // 第一次降水降水开始时
+                    endCondition: START.maxCondition, // 第一次降水降水结束时
                     forecastToken: "STOP_START",
                     parameters: [
-                        { date: current.endTime, type: "FIRST_AT" },
-                        { date: afterNext.startTime, type: "SECOND_AT" },
+                        { date: STOP.endTime, type: "FIRST_AT" }, // 第一次降水结束时
+                        { date: START.startTime, type: "SECOND_AT" }, // 第二次降水开始时
                     ],
-                    startTime: current.startTime,
-                    endTime: current.endTime,
+                    startTime: STOP.startTime, // STOP 期间
+                    endTime: STOP.endTime, // STOP 期间
                 });
-            } else {
+                // CLEAR 期间显示为 START
                 Conditions.push({
-                    beginCondition: current.maxCondition,
-                    endCondition: current.maxCondition,
-                    forecastToken: "STOP",
-                    parameters: [{ date: current.endTime, type: "FIRST_AT" }],
-                    startTime: current.startTime,
-                    endTime: current.endTime,
+                    beginCondition: START.maxCondition,
+                    endCondition: START.maxCondition,
+                    forecastToken: "START",
+                    parameters: [{ date: START.startTime, type: "FIRST_AT" }],
+                    startTime: CLEAR.startTime, // CLEAR 期间
+                    endTime: CLEAR.endTime, // CLEAR 期间
                 });
+                // START 期间显示为 CONSTANT
+                Conditions.push({
+                    beginCondition: START.maxCondition,
+                    endCondition: START.maxCondition,
+                    forecastToken: "CONSTANT",
+                    parameters: [],
+                    startTime: START.startTime, // START 期间
+                    endTime: undefined, // START 期间
+                });
+                break;
+            }
+            case "true|false|true": {
+                // 先 CLEAR 后降水, 再 CLEAR, 是 START_STOP
+                const CLEAR1 = summaries[0]; // START_STOP 时期
+                const STOP = summaries[1]; // STOP 时期
+                const CLEAR2 = summaries[2]; // CLEAR 时期
+                // CLEAR1 期间显示为 START_STOP
+                Conditions.push({
+                    beginCondition: STOP.maxCondition, // STOP 的开始天气
+                    endCondition: STOP.maxCondition, // STOP 的结束天气
+                    forecastToken: "START_STOP",
+                    parameters: [
+                        { date: STOP.startTime, type: "FIRST_AT" },
+                        { date: STOP.endTime, type: "SECOND_AT" },
+                    ],
+                    startTime: CLEAR1.startTime, // CLEAR1 期间
+                    endTime: CLEAR1.endTime, // CLEAR1 期间
+                });
+                // STOP 期间显示为 STOP
+                Conditions.push({
+                    beginCondition: STOP.maxCondition, // STOP 的开始天气
+                    endCondition: STOP.maxCondition, // STOP 的结束天气
+                    forecastToken: "STOP",
+                    parameters: [{ date: STOP.endTime, type: "FIRST_AT" }],
+                    startTime: STOP.startTime, // STOP 期间
+                    endTime: STOP.endTime, // STOP 期间
+                });
+                // CLEAR2 期间显示为 CLEAR
+                Conditions.push({
+                    beginCondition: CLEAR2.maxCondition, // CLEAR2 时期
+                    endCondition: CLEAR2.maxCondition, // CLEAR2 时期
+                    forecastToken: "CLEAR",
+                    parameters: [],
+                    startTime: CLEAR2.startTime, // CLEAR2 期间
+                    endTime: undefined, // CLEAR2 期间
+                });
+                break;
+            }
+            case "false|true|false|true": {
+                // 先降水后 CLEAR, 再降水再 CLEAR, 是 STOP_START + START_STOP
+                const STOP1 = summaries[0]; // STOP 时期 1
+                const CLEAR1 = summaries[1]; // CLEAR 时期 1
+                const STOP2 = summaries[2]; // STOP 时期 2
+                const CLEAR2 = summaries[3]; // CLEAR 时期 2
+                // STOP1 期间显示为 STOP_START
+                Conditions.push({
+                    beginCondition: STOP1.maxCondition, // STOP1 的开始天气
+                    endCondition: STOP2.maxCondition, // STOP2 的开始天气
+                    forecastToken: "STOP_START",
+                    parameters: [
+                        { date: STOP1.endTime, type: "FIRST_AT" }, // STOP1 结束
+                        { date: STOP2.startTime, type: "SECOND_AT" }, // STOP2 开始
+                    ],
+                    startTime: STOP1.startTime, // STOP1 期间
+                    endTime: STOP1.endTime, // STOP1 期间
+                });
+                // CLEAR1 期间显示为 START_STOP
+                Conditions.push({
+                    beginCondition: STOP2.maxCondition, // STOP 时期 2
+                    endCondition: STOP2.maxCondition, // STOP 时期 2
+                    forecastToken: "START_STOP",
+                    parameters: [
+                        { date: STOP2.startTime, type: "FIRST_AT" }, // STOP2 开始
+                        { date: STOP2.endTime, type: "SECOND_AT" }, // STOP2 结束
+                    ],
+                    startTime: CLEAR1.startTime, // CLEAR1 期间
+                    endTime: CLEAR1.endTime, // CLEAR1 期间
+                });
+                // STOP2 期间显示为 STOP
+                Conditions.push({
+                    beginCondition: STOP2.maxCondition, // STOP 时期
+                    endCondition: STOP2.maxCondition, // STOP 时期
+                    forecastToken: "STOP",
+                    parameters: [{ date: STOP2.endTime, type: "FIRST_AT" }],
+                    startTime: STOP2.startTime, // STOP2 期间
+                    endTime: STOP2.endTime, // STOP2 期间
+                });
+                // CLEAR2 期间显示为 CLEAR
+                Conditions.push({
+                    beginCondition: CLEAR2.maxCondition, // CLEAR 时期
+                    endCondition: CLEAR2.maxCondition, // CLEAR 时期
+                    forecastToken: "CLEAR",
+                    parameters: [],
+                    startTime: CLEAR2.startTime, // CLEAR2 期间
+                    endTime: undefined, // CLEAR2 期间
+                });
+                break;
+            }
+            case "true|false|true|false": {
+                // 先 CLEAR 后降水, 再 CLEAR 再降水, 是 START_STOP + STOP_START
+                const CLEAR1 = summaries[0]; // CLEAR1 时期
+                const START1 = summaries[1]; // START1 时期
+                const CLEAR2 = summaries[2]; // CLEAR2 时期
+                const START2 = summaries[3]; // START2 时期
+                // CLEAR1 期间显示为 START_STOP
+                Conditions.push({
+                    beginCondition: START1.maxCondition, // START1 的开始天气
+                    endCondition: START1.maxCondition, // START1 的结束天气
+                    forecastToken: "START_STOP",
+                    parameters: [
+                        { date: START1.startTime, type: "FIRST_AT" }, // CLEAR1 结束
+                        { date: START1.endTime, type: "SECOND_AT" }, // CLEAR2 开始
+                    ],
+                    startTime: CLEAR1.startTime, // CLEAR1 期间
+                    endTime: CLEAR1.endTime, // CLEAR1 期间
+                });
+                // START1 期间显示为 STOP_START
+                Conditions.push({
+                    beginCondition: START1.maxCondition, // START1 的结束天气
+                    endCondition: START2.maxCondition, // START2 的开始天气
+                    forecastToken: "STOP_START",
+                    parameters: [
+                        { date: START1.endTime, type: "FIRST_AT" }, // START1 结束
+                        { date: START2.startTime, type: "SECOND_AT" }, // START2 开始
+                    ],
+                    startTime: START1.startTime, // START1 期间
+                    endTime: START1.endTime, // START1 期间
+                });
+                // CLEAR2 期间显示为 START
+                Conditions.push({
+                    beginCondition: START2.maxCondition, // START2.beginCondition, // START2 的开始天气
+                    endCondition: START2.maxCondition, // START2 的开始天气
+                    forecastToken: "START",
+                    parameters: [{ date: START2.startTime, type: "FIRST_AT" }],
+                    startTime: CLEAR2.startTime, // CLEAR2 期间
+                    endTime: CLEAR2.endTime, // CLEAR2 期间
+                });
+                // START2 期间显示为 CONSTANT
+                Conditions.push({
+                    beginCondition: START2.maxCondition, // START2 时期
+                    endCondition: START2.maxCondition, // START2 时期
+                    forecastToken: "CONSTANT",
+                    parameters: [],
+                    startTime: START2.startTime, // START2 期间
+                    endTime: undefined, // START2 期间
+                });
+                break;
             }
         }
-        // pinned WK2 schema 不认识的值会被 FlatBuffer 当成 0（CLEAR），因此整条条件必须跳过。
+        // 按目标协议校验枚举，JSON 与 FlatBuffer 共用版本定义。
+        let conditionType;
+        switch (version) {
+            case "v3":
+                conditionType = WK3.ConditionType;
+                break;
+            case "v2":
+                conditionType = WK2.ConditionType;
+                break;
+            default:
+                throw new RangeError(`Unsupported WeatherKit version: ${version}`);
+        }
         const safeConditions = Conditions.filter(condition => {
-            const supported = [condition.beginCondition, condition.endCondition].every(value => typeof WK2.ConditionType[value] === "number");
+            const supported = [condition.beginCondition, condition.endCondition].every(value => typeof conditionType[value] === "number");
             if (!supported) Console.warn("Condition", `Unsupported ConditionType: ${condition.beginCondition}/${condition.endCondition}`);
             return supported;
         });
