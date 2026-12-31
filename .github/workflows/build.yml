@@ -41,7 +41,7 @@ jobs:
           package-token: ${{ secrets.PACKAGE_TOKEN }}
       - name: Build scripts with the channel's panel
         run: |
-          npx arguments-builder boxjs -c "arguments-builder.$CHANNEL.config.ts"
+          npx --no-install arguments-builder preferences -c "arguments-builder.$CHANNEL.config.ts"
           npm run ${{ inputs.dev && 'build:dev' || 'build' }}
       - run: npx tsc --noEmit
       - run: npm test

@@ -302,7 +302,7 @@ export const storage: ArgumentItem[] = [
         name: "[储存] 配置类型",
         defaultValue: database.Default.Settings.Storage,
         type: "string",
-        exclude: ["boxjs"],
+        exclude: ["boxjs", "preferences"],
         options: [
             { key: "Argument", label: "优先使用模块参数，再读取偏好面板或 BoxJs 的设置" },
             { key: "PersistentStore", label: "优先使用偏好面板或 BoxJs 的设置，再读取模块参数" },

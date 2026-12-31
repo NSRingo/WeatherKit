@@ -9,7 +9,7 @@ export default defineConfig({
         surge: {
             path: "./dist/iRingo.WeatherKit.dev.sgmodule",
             template: "./template/surge.dev.handlebars",
-            transformEgern: { enable: true, path: "./dist/iRingo.WeatherKit.dev.yaml" },
+            transformEgern: { path: "./dist/iRingo.WeatherKit.dev.yaml" },
         },
         loon: {
             path: "./dist/iRingo.WeatherKit.dev.lpx",
@@ -26,10 +26,7 @@ export default defineConfig({
                 template: "./template/stash.dev.handlebars",
             },
         ],
-        boxjsSettings: {
-            path: "./dist/iRingo.WeatherKit.PreferencePanes.json",
-            scope: "@iRingo.WeatherKit.Settings",
-        },
+        preferencePanes: [{ path: "./dist/iRingo.WeatherKit.PreferencePanes.json", scope: "@iRingo.WeatherKit.Settings" }],
     },
     args: devArgs,
 });

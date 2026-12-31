@@ -43,7 +43,7 @@
         "build": "BUILD_VERSION=${BUILD_VERSION:-0.0.0-local} rollup -c",
         "build:dev": "BUILD_VERSION=${BUILD_VERSION:-dev.$(git rev-parse --short=7 HEAD)} rollup -c rollup.dev.config.mjs",
         "build:dev-args": "BUILD_VERSION=${BUILD_VERSION:-dev.$(git rev-parse --short=7 HEAD)} arguments-builder build -c arguments-builder.dev.config.ts",
-        "build:release-args": "BUILD_VERSION=${BUILD_VERSION:-0.0.0-local} arguments-builder build -c arguments-builder.release.config.ts && cp dist/iRingo.WeatherKit.PreferencePanes.json dist/boxjs.settings.json",
+        "build:release-args": "BUILD_VERSION=${BUILD_VERSION:-0.0.0-local} arguments-builder build -c arguments-builder.release.config.ts",
         "build:args:rewrite": "arguments-builder build --config arguments-builder.rewrite.config.ts",
         "build:args": "npm-run-all --serial build:release-args build:args:rewrite",
         "dts": "arguments-builder dts -c arguments-builder.dev.config.ts",
@@ -57,7 +57,7 @@
     ],
     "devDependencies": {
         "@biomejs/biome": "2.1.4",
-        "@nsnanocat/arguments-builder": "1.8.7",
+        "@nsnanocat/arguments-builder": "2.0.1",
         "@rollup/plugin-alias": "^5.1.1",
         "@rollup/plugin-node-resolve": "^16.0.3",
         "@rollup/plugin-terser": "^1.0.0",
