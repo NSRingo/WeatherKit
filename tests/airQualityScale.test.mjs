@@ -6,7 +6,8 @@ globalThis.$environment = { "surge-version": "test" };
 globalThis.$persistentStore = { read: () => null, write: () => true };
 globalThis.$argument = { LogLevel: "OFF", Storage: "database" };
 
-const [{ default: AirQuality }, { default: QWeather }, { default: WAQI }, { default: WeatherKit2 }, { Console }] = await Promise.all([import("../src/class/AirQuality.mjs"), import("../src/class/QWeather.mjs"), import("../src/class/WAQI.mjs"), import("../src/class/WeatherKit2.mjs"), import("@nsnanocat/util")]);
+const [{ default: AirQuality }, { default: QWeather }, { default: WAQI }, { default: WeatherKit }, { Console }] = await Promise.all([import("../src/class/AirQuality.mjs"), import("../src/class/QWeather.mjs"), import("../src/class/WAQI.mjs"), import("../src/class/WeatherKit.mjs"), import("@nsnanocat/util")]);
+const WeatherKit2 = WeatherKit.getProcessor("v2");
 Console.logLevel = "OFF";
 
 test("all built-in AQ algorithms use Apple versionless scale aliases", () => {

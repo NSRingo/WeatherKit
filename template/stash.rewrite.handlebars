@@ -3,7 +3,6 @@ desc: |-
   {{#each (split (@package 'description') "\n")}}
   {{{this}}}
   {{/each}}
-openUrl: "{{@package 'openUrl'}}"
 author: |-
   {{#each (@package 'contributors')}}
   {{this}}

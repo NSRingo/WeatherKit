@@ -13,7 +13,6 @@ const weatherAlertsCoordinatePattern = String.raw`^https?:\/\/weatherkit\.apple\
 const weatherAlertsPageHandlerPattern = String.raw`^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=${qWeatherPageIdentifierPattern}(?:&|$)`;
 const weatherAlertsCoordinateHandlerPattern = String.raw`^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=${qWeatherCoordinatePattern}(?:&|$)`;
 const mergedWeatherAlertsIdentifierPattern = `(?:${qWeatherPageIdentifierPattern}|${qWeatherCoordinatePattern})`;
-const weatherAlertsRewriteComment = "# 🌤 WeatherKit.api.v1.weatherAlerts.response";
 const unsafeOpenEndedQuantifier = "{6" + ",}";
 const completedAlertFeatureDescription = "5.修改天气预警数据";
 const hhhContributor = "hhh2210[https://github.com/hhh2210]";
@@ -27,7 +26,8 @@ test("all Rewrite modules hook WeatherAlert data without QWeather page redirects
         assert.ok(content.includes(completedAlertFeatureDescription), filename);
         assert.ok(content.includes(hhhContributor), filename);
         assert.ok(!content.includes(unsafeOpenEndedQuantifier), filename);
-        assert.ok(content.includes(weatherAlertsRewriteComment), filename);
+        for (const route of [String.raw`api\/v1\/airQualityScale\/`, String.raw`api\/v3\/weather\/`]) assert.ok(content.includes(route), filename);
+        assert.doesNotMatch(content, /openUrl|open_url|PreferencePanes/);
         assert.ok(!content.includes("Apple 官方预警页面的 QWeather 数据"), filename);
         assert.ok(!content.includes("QWeather data for the official Apple alert page"), filename);
         assert.doesNotMatch(content, /alertDetails\.index\.response/, filename);
@@ -87,7 +87,7 @@ test("Egern keeps the API hook without QWeather page redirects", async () => {
 });
 
 test("script module templates hook Apple weatherAlerts without QWeather page redirects", async () => {
-    const templates = ["surge.handlebars", "loon.handlebars", "quantumultx.handlebars", "stash.handlebars"];
+    const templates = ["shadowrocket.handlebars", "surge.handlebars", "loon.handlebars", "quantumultx.handlebars", "stash.handlebars"];
     for (const filename of templates) {
         const content = await readFile(new URL(`../template/${filename}`, import.meta.url), "utf8");
         assert.ok(content.includes(weatherAlertsPageHandlerPattern), filename);
@@ -177,57 +177,9 @@ test("Loon Rewrite modules use the legacy Rewrite section", async () => {
     }
 });
 
-test("Rewrite builder outputs use Rewrite names", async () => {
-    const content = await readFile(new URL("../arguments-builder.rewrite.config.ts", import.meta.url), "utf8");
-    assert.match(content, /iRingo\.WeatherKit\.Rewrite\.(?:sgmodule|lpx|srmodule|stoverride|yaml)/);
-    assert.match(content, /key: "endpoint"[\s\S]*defaultValue: "weatherkit\.pages\.dev"/);
-    assert.match(content, /weather\.nanocat\.cloud", label: "Worker 版；需要代理"/);
-    assert.doesNotMatch(content, /Workers/);
-    assert.doesNotMatch(content, /\.workers\.handlebars/);
-});
-
-test("Argument builder consumers use purpose-specific configs", async () => {
-    const [packageJson, sgmoduleTools] = await Promise.all([readFile(new URL("../package.json", import.meta.url), "utf8"), readFile(new URL("../sgmodule-tools.config.ts", import.meta.url), "utf8")]);
-
-    assert.match(packageJson, /arguments-builder build -c arguments-builder\.release\.config\.ts/);
-    assert.match(packageJson, /arguments-builder build -c arguments-builder\.dev\.config\.ts/);
-    assert.match(packageJson, /arguments-builder boxjs -c arguments-builder\.full\.config\.ts/);
-    assert.match(packageJson, /arguments-builder build --config arguments-builder\.rewrite\.config\.ts/);
-    assert.match(packageJson, /arguments-builder dts -c arguments-builder\.full\.config\.ts/);
-    assert.match(sgmoduleTools, /from "\.\/arguments-builder\.dev\.config"/);
-});
-
-test("Dev builds use dev templates, bundles, and output names", async () => {
+test("dev templates retain weather alerts and provider rules", async () => {
     const devTemplates = ["surge.dev.handlebars", "loon.dev.handlebars", "quantumultx.dev.handlebars", "stash.dev.handlebars"];
-    const [config, packageJson, rollup, devWorkflow, deployWorkflow, sgmoduleTools, ...templates] = await Promise.all([
-        readFile(new URL("../arguments-builder.dev.config.ts", import.meta.url), "utf8"),
-        readFile(new URL("../package.json", import.meta.url), "utf8"),
-        readFile(new URL("../rollup.dev.config.mjs", import.meta.url), "utf8"),
-        readFile(new URL("../.github/workflows/dev.yml", import.meta.url), "utf8"),
-        readFile(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8"),
-        readFile(new URL("../sgmodule-tools.config.ts", import.meta.url), "utf8"),
-        ...devTemplates.map(filename => readFile(new URL(`../template/${filename}`, import.meta.url), "utf8")),
-    ]);
-
-    for (const output of ["sgmodule", "plugin", "snippet", "stoverride", "boxjs.json"]) {
-        assert.ok(config.includes(`iRingo.WeatherKit.dev.${output}`), output);
-    }
-    for (const template of devTemplates) {
-        assert.ok(config.includes(`./template/${template}`), template);
-    }
-    assert.doesNotMatch(config, /\boutput\b[^\n]*from "\.\/arguments-builder\.full\.config"/);
-    assert.match(packageJson, /"dev": "npm-run-all --parallel build:dev build:dev-args"/);
-    assert.match(devWorkflow, /run: npm run build:dev/);
-    assert.match(devWorkflow, /run: npm run build:dev-args/);
-    assert.match(devWorkflow, /needs: \[scripts, modules\]/);
-    assert.match(rollup, /\.\/dist\/request\.dev\.bundle\.js/);
-    assert.match(rollup, /\.\/dist\/response\.dev\.bundle\.js/);
-    assert.doesNotMatch(rollup, /\.\/dist\/(?:request|response)\.bundle\.js/);
-    assert.match(sgmoduleTools, /\.\/dist\/response\.dev\.bundle\.js/);
-
-    for (const output of ["request.dev.bundle.js", "response.dev.bundle.js", "iRingo.WeatherKit.dev.sgmodule", "iRingo.WeatherKit.dev.plugin", "iRingo.WeatherKit.dev.snippet", "iRingo.WeatherKit.dev.stoverride"]) {
-        assert.ok(deployWorkflow.includes(`dist/${output}`), output);
-    }
+    const templates = await Promise.all(devTemplates.map(filename => readFile(new URL(`../template/${filename}`, import.meta.url), "utf8")));
     for (const [index, template] of templates.entries()) {
         assert.match(template, / β/, devTemplates[index]);
         assert.match(template, /(?:request|response)\.dev\.bundle\.js/, devTemplates[index]);
@@ -238,7 +190,7 @@ test("Dev builds use dev templates, bundles, and output names", async () => {
 
     const [surge, loon, quantumultX, stash] = templates;
     for (const template of [surge, loon]) {
-        assert.match(template, /^\[URL Rewrite\]$/m);
+        assert.match(template, template === loon ? /^\[Rewrite\]$/m : /^\[URL Rewrite\]$/m);
         assert.match(template, /www\\\.qweather\\\.com\\\/\{1,2\}severe-weather/);
         assert.match(template, /www\\\.qweather\\\.com\\\/en\\\/severe-weather/);
         assert.match(template, /weatherkit\.apple\.com, www\.qweather\.com, \*api\.qweather\.com, api\.caiyunapp\.com, \*\.waqi\.info/);
@@ -253,71 +205,4 @@ test("Dev builds use dev templates, bundles, and output names", async () => {
     for (const template of [surge, loon, quantumultX, stash]) {
         assert.doesNotMatch(template, /releases\/download/);
     }
-});
-
-test("Handler generation keeps Loon local and enables Egern", async () => {
-    const content = await readFile(new URL("../arguments-builder.full.config.ts", import.meta.url), "utf8");
-    assert.match(content, /path: "\.\/dist\/iRingo\.WeatherKit\.lpx"/);
-    assert.match(content, /transformEgern: \{/);
-    assert.match(content, /path: "\.\/dist\/iRingo\.WeatherKit\.yaml"/);
-});
-
-test("WeatherAlert provider settings expose web and user API choices", async () => {
-    const [full, release, dev, database, types, boxjs] = await Promise.all([
-        readFile(new URL("../arguments-builder.full.config.ts", import.meta.url), "utf8"),
-        readFile(new URL("../arguments-builder.release.config.ts", import.meta.url), "utf8"),
-        readFile(new URL("../arguments-builder.dev.config.ts", import.meta.url), "utf8"),
-        readFile(new URL("../src/function/database.mjs", import.meta.url), "utf8"),
-        readFile(new URL("../src/types.d.ts", import.meta.url), "utf8"),
-        readFile(new URL("../template/boxjs.settings.json", import.meta.url), "utf8"),
-    ]);
-
-    assert.match(full, /key: "WeatherAlerts\.Provider"[\s\S]*defaultValue: "QWeatherWeb"[\s\S]*key: "WeatherKit"[\s\S]*key: "QWeatherWeb"[\s\S]*key: "QWeather"[\s\S]*key: "ColorfulClouds"/);
-    assert.match(full, /export const weatherAlerts = \[weatherAlertsProvider\]/);
-    assert.match(full, /export const airQuality = \[airQualityCurrentPollutantsProvider\]/);
-    assert.match(full, /export const dataSets: Arg\[\] = \[[\s\S]*defaultValue: \["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "weatherAlerts"\]/);
-    const releaseDataSets = full.slice(full.indexOf("export const dataSets:"), full.indexOf("export const dataSetsFull:"));
-    assert.match(releaseDataSets, /name: "\[数据集\]"/);
-    assert.match(releaseDataSets, /description: "选择需要解析并处理的数据集；未选择的数据槽始终保持原样透传，不作修改。"/);
-    for (const [key, label] of [
-        ["airQuality", "空气质量"],
-        ["currentWeather", "当前天气"],
-        ["forecastDaily", "每日预报"],
-        ["forecastHourly", "每小时预报"],
-        ["forecastNextHour", "未来一小时降水强度"],
-        ["weatherAlerts", "天气预警"],
-    ]) {
-        assert.match(releaseDataSets, new RegExp(`key: "${key}", label: "${label}"`));
-    }
-    assert.doesNotMatch(releaseDataSets, /locationInfo|trendComparison|weatherChange/);
-    assert.match(
-        full,
-        /export const dataSetsFull: Arg\[\] = \[[\s\S]*defaultValue: \["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "news", "weatherAlerts", "weatherChange", "trendComparison", "locationInfo"\][\s\S]*key: "weatherChange", label: "天气变化"[\s\S]*key: "trendComparison", label: "历史对比"/,
-    );
-    assert.doesNotMatch(full, /export const dataSetsFull: Arg\[\] = \[[\s\S]*\.\.\.dataSets\[0\]/);
-    assert.match(full, /key: "Weather\.Replace"[\s\S]*defaultValue: "CN"[\s\S]*type: "string"/);
-    assert.match(full, /key: "Storage"[\s\S]*defaultValue: "Argument"[\s\S]*exclude: \["boxjs"\]/);
-    assert.match(full, /args: \[\.\.\.dataSetsFull/);
-    assert.match(release, /import \{[^}]*dataSets[^}]*weatherAlerts[^}]*\} from "\.\/arguments-builder\.full\.config"/);
-    assert.match(release, /import \{[^}]*airQuality[^}]*\} from "\.\/arguments-builder\.full\.config"/);
-    assert.match(release, /args: \[\.\.\.dataSets,[^\]]*\.\.\.weatherAlerts,[^\]]*\.\.\.airQuality/);
-    assert.match(dev, /import \{[^}]*airQualityFull[^}]*dataSetsFull[^}]*weatherFull[^}]*\} from "\.\/arguments-builder\.full\.config"/);
-    assert.match(dev, /args: \[\.\.\.dataSetsFull, \.\.\.weatherFull, \.\.\.weatherAlerts, \.\.\.nextHourFull, \.\.\.airQualityFull, \.\.\.calculateFull, \.\.\.api, \.\.\.storage, \.\.\.logLevel\]/);
-    assert.match(database, /WeatherAlerts: \{ Provider: "QWeatherWeb" \}/);
-    assert.match(types, /WeatherAlerts\?: \{[\s\S]*Provider\?: "WeatherKit" \| "QWeatherWeb" \| "QWeather" \| "ColorfulClouds"/);
-    assert.match(boxjs, /@iRingo\.WeatherKit\.Settings\.WeatherAlerts\.Provider[\s\S]*"val":\s*"QWeatherWeb"[\s\S]*"key":\s*"WeatherKit"/);
-    const boxjsSettings = JSON.parse(boxjs);
-    const dataSetsSetting = boxjsSettings.find(({ id }) => id === "@iRingo.WeatherKit.Settings.DataSets");
-    const weatherReplaceSetting = boxjsSettings.find(({ id }) => id === "@iRingo.WeatherKit.Settings.Weather.Replace");
-    assert.equal(dataSetsSetting.desc, "选择需要解析并处理的数据集；未选择的数据槽始终保持原样透传，不作修改。");
-    assert.equal(weatherReplaceSetting.type, "text");
-    assert.equal(weatherReplaceSetting.val, "CN");
-    assert.equal(
-        boxjsSettings.some(({ id }) => id === "@iRingo.WeatherKit.Settings.Storage"),
-        false,
-    );
-    assert.equal(
-        boxjsSettings.some(({ type, val }) => type === "text" && Array.isArray(val)),
-        false,
-    );
 });

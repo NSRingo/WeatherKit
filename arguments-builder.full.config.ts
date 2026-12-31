@@ -1,55 +1,7 @@
-import { defineConfig } from "@iringo/arguments-builder";
+import type { ArgumentItem } from "@nsnanocat/arguments-builder";
+import database from "./src/function/database.mjs";
 
-type Arg = {
-    key: string;
-    type: "string" | "number" | "boolean" | "array";
-    boxJsType?: "number" | "boolean" | "text" | "slider" | "textarea" | "radios" | "checkboxes" | "colorpicker" | "selects" | "modalSelects" | undefined;
-    name?: string | undefined;
-    description?: string | undefined;
-    // biome-ignore lint/suspicious/noExplicitAny: Copy from upstream `@iringo/arguments-builder`
-    defaultValue?: any;
-    options?:
-        | {
-              key: string;
-              label?: string | undefined;
-          }[]
-        | undefined;
-    placeholder?: string | undefined;
-    exclude?: ("surge" | "loon" | "boxjs" | "dts")[] | undefined;
-};
-
-export const output = {
-    surge: {
-        path: "./dist/iRingo.WeatherKit.sgmodule",
-        transformEgern: {
-            enable: true,
-            path: "./dist/iRingo.WeatherKit.yaml",
-        },
-    },
-    loon: {
-        path: "./dist/iRingo.WeatherKit.lpx",
-    },
-    customItems: [
-        {
-            path: "./dist/iRingo.WeatherKit.snippet",
-            template: "./template/quantumultx.handlebars",
-        },
-        {
-            path: "./dist/iRingo.WeatherKit.stoverride",
-            template: "./template/stash.handlebars",
-        },
-    ],
-    dts: {
-        isExported: true,
-        path: "./src/types.d.ts",
-    },
-    boxjsSettings: {
-        path: "./template/boxjs.settings.json",
-        scope: "@iRingo.WeatherKit.Settings",
-    },
-};
-
-export const dataSets: Arg[] = [
+export const dataSets: ArgumentItem[] = [
     {
         key: "DataSets",
         name: "[数据集]",
@@ -67,7 +19,7 @@ export const dataSets: Arg[] = [
     },
 ];
 
-export const dataSetsFull: Arg[] = [
+export const dataSetsFull: ArgumentItem[] = [
     {
         key: "DataSets",
         name: "[数据集]",
@@ -89,7 +41,7 @@ export const dataSetsFull: Arg[] = [
     },
 ];
 
-const weatherReplace: Arg = {
+const weatherReplace: ArgumentItem = {
     key: "Weather.Replace",
     name: "[天气] 替换范围",
     defaultValue: "CN",
@@ -97,7 +49,7 @@ const weatherReplace: Arg = {
     description: "正则表达式，只替换指定地区的天气。",
 };
 
-const weatherProvider: Arg = {
+const weatherProvider: ArgumentItem = {
     key: "Weather.Provider",
     name: "[天气] 数据源",
     defaultValue: "ColorfulClouds",
@@ -113,7 +65,7 @@ const weatherProvider: Arg = {
 export const weather = [weatherProvider];
 export const weatherFull = [weatherReplace, weatherProvider];
 
-const weatherAlertsProvider: Arg = {
+const weatherAlertsProvider: ArgumentItem = {
     key: "WeatherAlerts.Provider",
     name: "[天气预警] 数据源",
     defaultValue: "QWeatherWeb",
@@ -129,7 +81,7 @@ const weatherAlertsProvider: Arg = {
 
 export const weatherAlerts = [weatherAlertsProvider];
 
-const nextHourProvider: Arg = {
+const nextHourProvider: ArgumentItem = {
     key: "NextHour.Provider",
     name: "[未来一小时降水强度] 数据源",
     defaultValue: "ColorfulClouds",
@@ -143,9 +95,8 @@ const nextHourProvider: Arg = {
 };
 
 export const nextHour = [nextHourProvider];
-export const nextHourFull = [nextHourProvider];
 
-const airQualityCurrentPollutantsProvider: Arg = {
+const airQualityCurrentPollutantsProvider: ArgumentItem = {
     key: "AirQuality.Current.Pollutants.Provider",
     name: "[今日污染物] 数据源",
     defaultValue: "ColorfulClouds",
@@ -157,7 +108,7 @@ const airQualityCurrentPollutantsProvider: Arg = {
     description: "使用选定的数据源填补污染物数据。",
 };
 
-const airQualityCurrentPollutantsUnitsReplace: Arg = {
+const airQualityCurrentPollutantsUnitsReplace: ArgumentItem = {
     key: "AirQuality.Current.Pollutants.Units.Replace",
     name: "[今日污染物 - 单位转换] 替换目标",
     defaultValue: [],
@@ -171,7 +122,7 @@ const airQualityCurrentPollutantsUnitsReplace: Arg = {
     description: "转换污染物的单位，方便与空气质量标准比对。单位转换会产生小数，有略微精度损失，且小数部分可能会被省略。",
 };
 
-const airQualityCurrentPollutantsUnitsMode: Arg = {
+const airQualityCurrentPollutantsUnitsMode: ArgumentItem = {
     key: "AirQuality.Current.Pollutants.Units.Mode",
     name: "[今日污染物 - 单位转换] 模式",
     defaultValue: "Scale",
@@ -188,7 +139,7 @@ const airQualityCurrentPollutantsUnitsMode: Arg = {
     description: "污染物单位的转换目标。",
 };
 
-const airQualityCurrentIndexReplace: Arg = {
+const airQualityCurrentIndexReplace: ArgumentItem = {
     key: "AirQuality.Current.Index.Replace",
     name: "[今日空气指数] 替换目标",
     defaultValue: ["HJ6332012"],
@@ -216,7 +167,7 @@ const airQualityCurrentIndexReplace: Arg = {
     description: "替换指定标准的空气质量指数。",
 };
 
-const airQualityCurrentIndexProvider: Arg = {
+const airQualityCurrentIndexProvider: ArgumentItem = {
     key: "AirQuality.Current.Index.Provider",
     name: "[今日空气指数] 数据源",
     defaultValue: "Calculate",
@@ -230,7 +181,7 @@ const airQualityCurrentIndexProvider: Arg = {
     description: "使用选定的数据源填补和替换空气质量指数。",
 };
 
-const airQualityCurrentIndexForceCNPrimaryPollutants: Arg = {
+const airQualityCurrentIndexForceCNPrimaryPollutants: ArgumentItem = {
     key: "AirQuality.Current.Index.ForceCNPrimaryPollutants",
     name: "[今日空气指数] 强制主要污染物",
     defaultValue: true,
@@ -242,7 +193,7 @@ const airQualityCurrentFull = [airQualityCurrentPollutantsProvider, airQualityCu
 
 export const airQuality = [airQualityCurrentPollutantsProvider];
 
-const airQualityComparisonReplace: Arg = {
+const airQualityComparisonReplace: ArgumentItem = {
     key: "AirQuality.Comparison.ReplaceWhenCurrentChange",
     name: "[空气质量 - 对比昨日] 变化时替换",
     defaultValue: false,
@@ -250,7 +201,7 @@ const airQualityComparisonReplace: Arg = {
     description: "即使已有对比昨日数据，当今日空气质量指数发生变化时，替换对比昨日数据。",
 };
 
-const airQualityComparisonYesterdayPollutantsProvider: Arg = {
+const airQualityComparisonYesterdayPollutantsProvider: ArgumentItem = {
     key: "AirQuality.Comparison.Yesterday.PollutantsProvider",
     name: "[昨日污染物] 数据源",
     defaultValue: "QWeather",
@@ -259,7 +210,7 @@ const airQualityComparisonYesterdayPollutantsProvider: Arg = {
     description: "为iRingo内置算法提供污染物数据，计算出昨日的空气质量指数。",
 };
 
-const airQualityComparisonYesterdayIndexProvider: Arg = {
+const airQualityComparisonYesterdayIndexProvider: ArgumentItem = {
     key: "AirQuality.Comparison.Yesterday.IndexProvider",
     name: "[昨日空气指数] 数据源",
     defaultValue: "ColorfulCloudsUS",
@@ -277,7 +228,7 @@ const airQualityComparisonFull = [airQualityComparisonReplace, airQualityCompari
 
 export const airQualityFull = [...airQualityCurrentFull, ...airQualityComparisonFull];
 
-const calculateAlgorithm: Arg = {
+const calculateAlgorithm: ArgumentItem = {
     key: "AirQuality.Calculate.Algorithm",
     name: "[iRingo内置算法] 算法",
     defaultValue: "EU_EAQI",
@@ -299,7 +250,7 @@ const calculateAlgorithm: Arg = {
     description: "使用内置算法，通过污染物数据本地计算空气指数。InstantCast源自于WAQI，美标版本使用了WAQI的臭氧标准。",
 };
 
-const calculateAllowOverRange: Arg = {
+const calculateAllowOverRange: ArgumentItem = {
     key: "AirQuality.Calculate.AllowOverRange",
     name: "[iRingo内置算法] 允许指数超标",
     defaultValue: true,
@@ -310,7 +261,7 @@ const calculateAllowOverRange: Arg = {
 export const calculate = [calculateAlgorithm];
 export const calculateFull = [calculateAlgorithm, calculateAllowOverRange];
 
-export const api: Arg[] = [
+export const api: ArgumentItem[] = [
     {
         key: "API.ColorfulClouds.Token",
         name: "[API] 彩云天气令牌",
@@ -345,28 +296,28 @@ export const api: Arg[] = [
     },
 ];
 
-export const storage: Arg[] = [
+export const storage: ArgumentItem[] = [
     {
         key: "Storage",
         name: "[储存] 配置类型",
-        defaultValue: "Argument",
+        defaultValue: database.Default.Settings.Storage,
         type: "string",
-        exclude: ["boxjs"],
+        exclude: ["boxjs", "preferences"],
         options: [
-            { key: "Argument", label: "优先使用 $argument，其次使用 PersistentStore (BoxJs)，最后使用 database.mjs 的默认配置" },
-            { key: "PersistentStore", label: "优先使用来自 BoxJs 等，由 $persistentStore 提供的配置，其次使用 $argument，最后使用 database.mjs 的默认配置" },
+            { key: "Argument", label: "优先使用模块参数，再读取偏好面板或 BoxJs 的设置" },
+            { key: "PersistentStore", label: "优先使用偏好面板或 BoxJs 的设置，再读取模块参数" },
             { key: "database", label: "只使用由作者的 database.mjs 文件提供的默认配置，其他任何自定义配置不再起作用" },
         ],
-        description: "仅可通过 $argument 设置。默认使用 Argument，配置优先级为 database -> PersistentStore (BoxJs) -> $argument；选择 PersistentStore 时为 database -> $argument -> PersistentStore (BoxJs)。",
+        description: "仅可通过模块参数设置。默认使用 PersistentStore，未设置的选项依次使用模块参数和脚本默认值。",
     },
 ];
 
-export const logLevel: Arg[] = [
+export const logLevel: ArgumentItem[] = [
     {
         key: "LogLevel",
         name: "[调试] 日志等级",
         type: "string",
-        defaultValue: "WARN",
+        defaultValue: database.Default.Settings.LogLevel,
         description: "选择脚本日志的输出等级，低于所选等级的日志将全部输出。",
         options: [
             { key: "OFF", label: "关闭" },
@@ -379,7 +330,14 @@ export const logLevel: Arg[] = [
     },
 ];
 
-export default defineConfig({
-    output,
-    args: [...dataSetsFull, ...weatherFull, ...weatherAlerts, ...nextHourFull, ...airQualityFull, ...calculateFull, ...api, ...storage, ...logLevel],
-});
+export const endpoint: ArgumentItem = {
+    key: "endpoint",
+    name: "[重写] 服务端点",
+    defaultValue: "weatherkit.pages.dev",
+    type: "string",
+    options: [
+        { key: "weatherkit.pages.dev", label: "首选；直连；无需代理" },
+        { key: "dev.weatherkit.pages.dev", label: "开发版" },
+        { key: "weather.nanocat.cloud", label: "Worker 版；需要代理" },
+    ],
+};

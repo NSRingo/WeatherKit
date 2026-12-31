@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WK3 } from "@nsringo/weatherkit";
+import { WK2, WK3 } from "@nsringo/weatherkit";
 import { Builder, ByteBuffer } from "flatbuffers";
 
 globalThis.$environment = { "surge-version": "test" };
@@ -26,14 +26,15 @@ globalThis.$httpClient = {
     },
 };
 
-const [{ default: ColorfulClouds }, { default: QWeather }, { default: WeatherKit2 }, { default: parseWeatherKitURL }, { default: providerNameToLogo }, { Console }] = await Promise.all([
+const [{ default: ColorfulClouds }, { default: QWeather }, { default: WeatherKit }, { default: parseWeatherKitURL }, { default: providerNameToLogo }, { Console }] = await Promise.all([
     import("../src/class/ColorfulClouds.mjs"),
     import("../src/class/QWeather.mjs"),
-    import("../src/class/WeatherKit2.mjs"),
+    import("../src/class/WeatherKit.mjs"),
     import("../src/function/parseWeatherKitURL.mjs"),
     import("../src/function/providerNameToLogo.mjs"),
     import("@nsnanocat/util"),
 ]);
+const WeatherKit2 = WeatherKit.getProcessor("v2");
 Console.logLevel = "OFF";
 
 const parameters = {
@@ -42,6 +43,7 @@ const parameters = {
     latitude: 22.537,
     longitude: 113.899,
     version: "v2",
+    format: "flatbuffer",
 };
 
 test("providerNameToLogo owns empty, Apple, and default-version handling", () => {
@@ -151,6 +153,67 @@ test("ColorfulClouds generates target-version weather fields before WK3 encoding
     }
 });
 
+test("WK2 and WK3 omit open end times and preserve the time when rain stops", async t => {
+    const payload = structuredClone(colorfulMinutely);
+    const rain = Array(85).fill(3.9193);
+    payload.result.minutely.precipitation_2h = rain;
+    t.mock.method(globalThis.$httpClient, "get", (_, callback) => callback(null, { status: 200, headers: {} }, JSON.stringify(payload)));
+    const provider = new ColorfulClouds({ ...parameters, version: "v3" }, "token");
+
+    const ongoing = roundTripWK3("NextHourForecastData", await provider.Minutely());
+    assert.equal(ongoing.minutes.length, 85);
+    assert.equal(ongoing.condition[0].forecastToken, "CONSTANT");
+    assert.deepEqual(ongoing.summary[0].condition, ["RAIN"]);
+    assert.equal(ongoing.summary[0].endTime, undefined);
+    assert.equal(ongoing.condition[0].endTime, undefined);
+
+    const wk2Provider = new ColorfulClouds(parameters, "token");
+    const forecastNextHour = await wk2Provider.Minutely();
+    const buffer = new ByteBuffer(WeatherKit2.encode(undefined, { forecastNextHour }));
+    const wk2 = WK2.Weather.getRootAsWeather(buffer).forecastNextHour();
+    for (const segment of [wk2.summary(0), wk2.condition(0)]) {
+        assert.equal(buffer.__offset(segment.bb_pos, 6), 0);
+        assert.equal(segment.endTime(), null);
+    }
+
+    rain.fill(0, 30);
+    const stopping = roundTripWK3("NextHourForecastData", await provider.Minutely());
+    const stop = stopping.minutes[30].startTime;
+    assert.equal(stopping.condition[0].forecastToken, "STOP");
+    assert.deepEqual(stopping.summary.map(segment => segment.endTime), [stop, undefined]);
+    assert.deepEqual(stopping.condition.map(segment => segment.endTime), [stop, undefined]);
+    const wk2Stopping = roundTrip("forecastNextHour", await wk2Provider.Minutely());
+    assert.deepEqual(wk2Stopping.summary.map(segment => segment.endTime), [stop, undefined]);
+    assert.deepEqual(wk2Stopping.condition.map(segment => segment.endTime), [stop, undefined]);
+});
+
+test("WK2 and WK3 providers preserve FLURRIES and HAIL with version-specific summary types", async t => {
+    const snow = structuredClone(colorfulMinutely);
+    snow.result.minutely.description = "小雪";
+    snow.result.minutely.precipitation_2h = [1, 1, 1];
+    const hail = { ...qWeatherMinutely, summary: "冰雹" };
+    t.mock.method(globalThis.$httpClient, "get", (request, callback) => {
+        const payload = request.url.includes("api.caiyunapp.com") ? snow : hail;
+        callback(null, { status: 200, headers: {} }, JSON.stringify(payload));
+    });
+    for (const [Provider, type, condition] of [[ColorfulClouds, "SNOW", "FLURRIES"], [QWeather, "HAIL", "HAIL"]]) {
+        const wk2 = roundTrip("forecastNextHour", await new Provider(parameters, "token").Minutely());
+        assert.equal(wk2.summary[0].condition, type);
+        assert.equal(wk2.condition.length, 1);
+        assert.equal(wk2.condition[0].beginCondition, condition);
+        assert.equal(wk2.condition[0].endCondition, condition);
+        assert.equal(wk2.condition[0].endTime, undefined);
+
+        const provider = new Provider({ ...parameters, version: "v3" }, "token");
+        const forecast = roundTripWK3("NextHourForecastData", await provider.Minutely());
+        assert.deepEqual(forecast.summary[0].condition, [type]);
+        assert.equal(forecast.condition.length, 1);
+        assert.equal(forecast.condition[0].beginCondition, condition);
+        assert.equal(forecast.condition[0].endCondition, condition);
+        assert.equal(forecast.condition[0].endTime, undefined);
+    }
+});
+
 test("QWeather serializes provider updateTime as reportedTime in every forecast product", async () => {
     const provider = new QWeather(parameters, "token");
     const expected = Math.trunc(Date.parse(qWeatherHourly.updateTime) / 1000);
@@ -168,7 +231,7 @@ test("QWeather serializes provider updateTime as reportedTime in every forecast 
 
 test("QWeather coordinates from a WK3 weather URL survive forecast encoding", async () => {
     const parsed = parseWeatherKitURL(new URL("https://weatherkit.apple.com/api/v3/weather/zh-Hans/-30.75/119.25?country=CN"));
-    const provider = new QWeather(parsed, "token");
+    const provider = new QWeather({ ...parsed, format: "flatbuffer" }, "token");
     const products = [
         ["CurrentWeatherData", await provider.WeatherNow()],
         ["DailyForecastData", await provider.Daily(10)],
@@ -222,6 +285,28 @@ test("QWeather generates target-version weather fields before WK3 encoding", asy
     } finally {
         qWeatherHourly.hourly[0].precip = originalAmount;
     }
+});
+
+test("WK2 保留小时降雪强度和降雪量、可空字段及新增子表", () => {
+    const hour = roundTrip("forecastHourly", { hours: [{ forecastStart: serverTime, snowfallAmount: 3.25, snowfallIntensity: 7.5, reserved0: 0 }] }).hours[0];
+    assert.equal(hour.snowfallAmount, 3.25);
+    assert.equal(hour.snowfallIntensity, 7.5);
+    assert.equal(hour.reserved0, 0);
+    const cta = { label: "更多", url: "https://example.org" };
+    const news = roundTrip("news", { placements: [{ priority: 200, placement: "WIND_DETAILS", articles: [{ id: "1", alertIds: [], supportedStorefronts: [], phenomena: [], cta }] }] });
+    assert.deepEqual(news.placements[0].articles[0].cta, cta);
+    assert.equal(news.placements[0].priority, 200);
+    assert.equal(roundTrip("locationInfo", { secondaryName: "区县" }).secondaryName, "区县");
+    const eventTexts = [{ language: "zh-CN", message: "预警" }];
+    const alert = roundTrip("weatherAlerts", { alerts: [{ area: "地区", eventTexts, responses: ["NONE", "ASSESS", "ALL_CLEAR"], eventOnsetTime: 0, eventEndTime: null }] }).alerts[0];
+    assert.equal(alert.area, "地区");
+    assert.deepEqual(alert.eventTexts, eventTexts);
+    assert.deepEqual(alert.responses, ["NONE", "ASSESS", "ALL_CLEAR"]);
+    assert.equal(alert.eventOnsetTime, 0);
+    assert.equal("eventEndTime" in alert, false);
+    const comparison = roundTrip("historicalComparisons", { comparisons: [{ condition: "UVI", baselineType: "MEAN" }] }).comparisons[0];
+    assert.equal(comparison.condition, "UVI");
+    assert.equal(comparison.baselineType, "MEAN");
 });
 
 function roundTrip(dataSet, data) {
@@ -396,3 +481,15 @@ const qWeatherMinutely = {
     summary: "未来一小时有小雨",
     updateTime: "2026-07-16T08:00:37+08:00",
 };
+
+test("WK3 JSON uses scalar values and the v3 logo for both providers", async () => {
+    for (const Provider of [ColorfulClouds, QWeather]) {
+        const provider = new Provider({ ...parameters, version: "v3", format: "json" }, "token");
+        const nextHour = await provider.Minutely();
+        assert.equal(typeof nextHour.summary[0].condition, "string");
+        assert.match(nextHour.metadata.providerLogo, /\/v3\//);
+        const hourly = Provider === QWeather ? await provider.Hourly(24) : await provider.ForecastHourly(1);
+        assert.equal(typeof hourly.hours[0].conditionCode, "string");
+        assert.equal(typeof hourly.hours[0].precipitationAmount, "number");
+    }
+});

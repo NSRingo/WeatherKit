@@ -8,17 +8,17 @@ globalThis.$environment = { "surge-version": "test" };
 globalThis.$persistentStore = { read: () => null, write: () => true };
 globalThis.$argument = { LogLevel: "OFF", Storage: "Argument" };
 
-const [{ default: WeatherKit3 }, { default: ColorfulClouds }, { default: QWeather }, { default: MatchEnum }, { Response }, { Response: ResponseDev }, { Request }, { Request: RequestDev }, { Storage }] = await Promise.all([
-    import("../src/class/WeatherKit3.mjs"),
+const [{ default: WeatherKit }, { default: ColorfulClouds }, { default: QWeather }, { default: MatchEnum }, { Response }, { Request }, { Request: RequestDev }, { Storage }] = await Promise.all([
+    import("../src/class/WeatherKit.mjs"),
     import("../src/class/ColorfulClouds.mjs"),
     import("../src/class/QWeather.mjs"),
     import("../src/class/MatchEnum.mjs"),
     import("../src/process/Response.mjs"),
-    import("../src/process/Response.dev.mjs"),
     import("../src/process/Request.mjs"),
     import("../src/process/Request.dev.mjs"),
     import("@nsnanocat/util"),
 ]);
+const WeatherKit3 = WeatherKit.getProcessor("v3");
 const fixture = new Uint8Array(readFileSync(new URL("./fixtures/wk3-aq.synthetic.bin", import.meta.url)));
 const replacement = {
     metadata: { providerName: "Replacement", sourceType: "MODELED", reportedTime: 2000000000, temporarilyUnavailable: false },
@@ -63,8 +63,8 @@ function mockProvider(t) {
     t.mock.method(QWeather.prototype, "WeatherAlertWeb", async () => assert.fail("invalid alerts slot must not trigger alert injection"));
 }
 
-async function response(bytes = fixture, handler = ResponseDev) {
-    return handler(globalThis.$request, { status: 200, headers: { "Content-Type": "application/vnd.apple.flatbuffer;messageType=WK3.Weather" }, bodyBytes: bytes });
+async function response(bytes = fixture) {
+    return Response(globalThis.$request, { status: 200, headers: { "Content-Type": "application/vnd.apple.flatbuffer;messageType=WK3.Weather" }, bodyBytes: bytes });
 }
 
 test("AQ codec reads independently encoded numeric values into existing business names", () => {
@@ -297,13 +297,11 @@ test("WK3 preserves the last registered product when replacing AQ", async t => {
     ]);
     const original = WeatherKit3.decode(new ByteBuffer(input), [name]);
     assert.ok(Object.hasOwn(original, name));
-    for (const handler of [Response, ResponseDev]) {
-        const output = (await response(input, handler)).body;
-        assert.equal(WK3.Weather.getRootAsWeather(new ByteBuffer(output)).airQuality().index(), 175);
-        assert.deepEqual(WeatherKit3.decode(new ByteBuffer(output), [name]), original);
-        const shift = child(output, last) - child(input, last);
-        assert.deepEqual(output.subarray(shift, shift + input.length), input);
-    }
+    const output = (await response(input)).body;
+    assert.equal(WK3.Weather.getRootAsWeather(new ByteBuffer(output)).airQuality().index(), 175);
+    assert.deepEqual(WeatherKit3.decode(new ByteBuffer(output), [name]), original);
+    const shift = child(output, last) - child(input, last);
+    assert.deepEqual(output.subarray(shift, shift + input.length), input);
 });
 
 test("WK3 injects a physically missing nextHour product into slot 5", async t => {
@@ -342,14 +340,12 @@ test("WK3 backfills a nextHour slot marked temporarily unavailable exactly once 
         metadata: { providerName: "Apple", temporarilyUnavailable: true },
         minutes: [],
     })]]);
-    for (const handler of [Response, ResponseDev]) {
-        const output = (await response(bytes, handler)).body;
-        const product = WK3.Weather.getRootAsWeather(new ByteBuffer(output)).forecastNextHour();
-        assert.equal(product.minutesLength(), 3);
-        assert.equal(product.metadata().temporarilyUnavailable(), false);
-        assert.equal(product.metadata().providerName(), "彩云天气");
-    }
-    assert.equal(provider.mock.callCount(), 2);
+    const output = (await response(bytes)).body;
+    const product = WK3.Weather.getRootAsWeather(new ByteBuffer(output)).forecastNextHour();
+    assert.equal(product.minutesLength(), 3);
+    assert.equal(product.metadata().temporarilyUnavailable(), false);
+    assert.equal(product.metadata().providerName(), "彩云天气");
+    assert.equal(provider.mock.callCount(), 1);
 });
 
 test("WK3 keeps an existing Apple nextHour product and never calls the provider, same as WK2", async t => {
@@ -406,14 +402,12 @@ test("WK3 preserves Apple AQ and writes next-hour rain when the AQ provider thro
     });
     t.mock.method(ColorfulClouds.prototype, "Minutely", async () => structuredClone(nextHourReplacement));
     const input = buildWK3([[0, buildWK3AirQuality]]);
-    for (const handler of [Response, ResponseDev]) {
-        const output = (await response(input, handler)).body;
-        const weather = WK3.Weather.getRootAsWeather(new ByteBuffer(output));
-        assert.equal(weather.airQuality().index(), 60);
-        assert.equal(weather.airQuality().metadata().providerName(), "Synthetic");
-        assert.equal(weather.forecastNextHour().minutesLength(), 3);
-    }
-    assert.equal(aq.mock.callCount(), 2);
+    const output = (await response(input)).body;
+    const weather = WK3.Weather.getRootAsWeather(new ByteBuffer(output));
+    assert.equal(weather.airQuality().index(), 60);
+    assert.equal(weather.airQuality().metadata().providerName(), "Synthetic");
+    assert.equal(weather.forecastNextHour().minutesLength(), 3);
+    assert.equal(aq.mock.callCount(), 1);
 });
 
 test("WK3 skips a failed AQ slot but still merges alerts", async t => {
@@ -460,9 +454,9 @@ test("Summary generates condition shape by target version at creation", async ()
         { startTime: 2000000060, summaryCondition: "RAIN", condition: "RAIN", precipitationChance: 80, precipitationIntensity: 1.5, clear: false },
     ];
     // 公共逻辑一致，仅 condition 形态随 version 分流 / Shared logic, only the condition shape switches by version
-    assert.equal(ForecastNextHour.Summary(minutes)[0].condition, "RAIN");
-    assert.equal(ForecastNextHour.Summary(minutes, "v2")[0].condition, "RAIN");
-    assert.deepEqual(ForecastNextHour.Summary(minutes, "v3")[0].condition, ["RAIN"]);
+    assert.equal(ForecastNextHour.Summary(minutes, "v3", "json")[0].condition, "RAIN");
+    assert.equal(ForecastNextHour.Summary(minutes, "v2", "flatbuffer")[0].condition, "RAIN");
+    assert.deepEqual(ForecastNextHour.Summary(minutes, "v3", "flatbuffer")[0].condition, ["RAIN"]);
 });
 
 test("WK3 writes multi-element UInt8 summary condition vectors", async t => {

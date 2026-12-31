@@ -9,13 +9,12 @@ globalThis.$argument = {
     DataSets: ["airQuality", "currentWeather", "forecastDaily", "forecastHourly"],
 };
 
-const [{ default: AirQualityScale }, { default: parseWeatherKitURL }, { Request }, { Request: RequestDev }, { Response }, { Response: ResponseDev }, { default: database }] = await Promise.all([
+const [{ default: AirQualityScale }, { default: parseWeatherKitURL }, { Request }, { Request: RequestDev }, { Response }, { default: database }] = await Promise.all([
     import("../src/class/AirQualityScale.mjs"),
     import("../src/function/parseWeatherKitURL.mjs"),
     import("../src/process/Request.mjs"),
     import("../src/process/Request.dev.mjs"),
     import("../src/process/Response.mjs"),
-    import("../src/process/Response.dev.mjs"),
     import("../src/function/database.mjs"),
 ]);
 
@@ -242,14 +241,12 @@ test("availability keeps Apple's capabilities and appends plugin requirements in
     const appleCapabilities = ["currentWeather", "forecastSnowfall", "weatherMaps"];
     const expected = [...new Set([...appleCapabilities, ...database.WeatherKit.Configs.Availability.v2])];
 
-    for (const handler of [Response, ResponseDev]) {
-        const response = await handler(
-            { url: "https://weatherkit.apple.com/api/v1/availability/en-US/22.5431/114.0579" },
-            {
-                body: JSON.stringify(appleCapabilities),
-                headers: { "Content-Type": "application/json" },
-            },
-        );
-        assert.deepEqual(JSON.parse(response.body), expected);
-    }
+    const response = await Response(
+        { url: "https://weatherkit.apple.com/api/v1/availability/en-US/22.5431/114.0579" },
+        {
+            body: JSON.stringify(appleCapabilities),
+            headers: { "Content-Type": "application/json" },
+        },
+    );
+    assert.deepEqual(JSON.parse(response.body), expected);
 });
