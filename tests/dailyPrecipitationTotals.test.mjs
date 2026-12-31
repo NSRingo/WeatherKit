@@ -24,6 +24,7 @@ const parameters = {
     latitude: 22.537,
     longitude: 113.899,
     version: "v2",
+    format: "flatbuffer",
 };
 
 test("ColorfulClouds keeps WeatherKit daily amount pairs while replacing supported fields", async () => {

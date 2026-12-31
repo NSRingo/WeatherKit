@@ -5,13 +5,14 @@ globalThis.$environment = { "surge-version": "test" };
 globalThis.$persistentStore = { read: () => null, write: () => true };
 globalThis.$argument = { LogLevel: "OFF", Storage: "Argument" };
 
-const [{ Response }, { default: WeatherKit3 }, { default: ColorfulClouds }, { default: QWeather }, { FlatBufferRootProcessor }] = await Promise.all([
-    import("../src/process/Response.dev.mjs"),
-    import("../src/class/WeatherKit3.mjs"),
+const [{ Response }, { default: WeatherKit }, { default: ColorfulClouds }, { default: QWeather }, { FlatBufferRootProcessor }] = await Promise.all([
+    import("../src/process/Response.mjs"),
+    import("../src/class/WeatherKit.mjs"),
     import("../src/class/ColorfulClouds.mjs"),
     import("../src/class/QWeather.mjs"),
     import("@nsnanocat/flatbuffer-root"),
 ]);
+const WeatherKit3 = WeatherKit.getProcessor("v3");
 
 const time = 1800000000;
 const metadata = { providerName: "Apple", latitude: 22.54, longitude: 114.06, readTime: time, temporarilyUnavailable: false };
@@ -192,6 +193,17 @@ test("malformed/error/oversized JSON responses are returned untouched without pr
         { ...response(), body: " ".repeat(4 * 1024 * 1024 + 1) },
     ];
     for (const input of cases) assert.equal(await Response(request(), input), input);
+});
+
+test("JSON response passes the actual version and format to the provider", async t => {
+    const versions = [];
+    t.mock.method(ColorfulClouds.prototype, "CurrentWeather", async function () {
+        versions.push([this.version, this.format]);
+        return { metadata: { providerName: "彩云天气" }, temperature: 27 };
+    });
+    const output = JSON.parse((await Response(request("currentWeather"), response())).body);
+    assert.deepEqual(versions, [["v3", "json"]]);
+    assert.match(output.currentWeather.metadata.providerLogo, /\/v3\//);
 });
 
 test("hourly and daily attribution stays with Apple if no forecast starts match", async t => {

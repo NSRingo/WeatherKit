@@ -1,122 +1,102 @@
 name: Build
 on:
   workflow_call:
+    inputs:
+      dev:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
   actions: read
   contents: read
 
+env:
+  CHANNEL: ${{ inputs.dev && 'dev' || 'release' }}
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Resolve build version
+        id: version
+        run: |
+          if [[ "$CHANNEL" == dev ]]; then version="dev.${GITHUB_SHA:0:7}"
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then version="${GITHUB_REF_NAME#v}"
+          else version="0.0.0-draft.${GITHUB_SHA:0:7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   scripts:
-    name: Build Scripts
+    needs: version
+    env:
+      BUILD_VERSION: ${{ needs.version.outputs.version }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-      - name: Setup Node and Dependencies
-        uses: ./.github/actions/setup-node
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node
         with:
           package-token: ${{ secrets.PACKAGE_TOKEN }}
-      - name: Set Package Version from Tag
-        if: github.ref_type == 'tag'
-        uses: BellCubeDev/update-package-version-by-release-tag@v2
-        with:
-          version: ${{ github.ref_name }}
-          keep-v: "false"
-          ignore-semver-check: "false"
-      - name: Build Scripts
-        run: npm run build
-      - name: Verify Script Bundles
+      - name: Build scripts with the channel's panel
         run: |
-          test -s dist/request.bundle.js
-          test -s dist/response.bundle.js
-      - name: Upload Script Bundles
-        uses: actions/upload-artifact@v4
+          npx --no-install arguments-builder preferences -c "arguments-builder.$CHANNEL.config.ts"
+          npm run ${{ inputs.dev && 'build:dev' || 'build' }}
+      - run: npx tsc --noEmit
+      - run: npm test
+      - uses: actions/upload-artifact@v7
         with:
           name: scripts
-          path: dist
+          path: dist/*.bundle.js
           if-no-files-found: error
 
   modules:
-    name: Generate Modules
+    needs: version
     runs-on: ubuntu-latest
+    env:
+      BUILD_VERSION: ${{ needs.version.outputs.version }}
+      PUPPETEER_CACHE_DIR: ${{ github.workspace }}/.cache/puppeteer
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-      - name: Setup Node and Dependencies
-        uses: ./.github/actions/setup-node
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node
         with:
           package-token: ${{ secrets.PACKAGE_TOKEN }}
-      - name: Set Package Version from Tag
-        if: github.ref_type == 'tag'
-        uses: BellCubeDev/update-package-version-by-release-tag@v2
-        with:
-          version: ${{ github.ref_name }}
-          keep-v: "false"
-          ignore-semver-check: "false"
-      - name: Disable AppArmor for Chrome
-        run: echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns
-      - name: Install Puppeteer Chrome
+      - name: Prepare Chrome for Egern
         run: |
+          echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns
           node node_modules/puppeteer/install.mjs
-          node --input-type=module -e 'import puppeteer from "puppeteer"; console.log(puppeteer.executablePath())'
-        env:
-          PUPPETEER_CACHE_DIR: ${{ runner.temp }}/puppeteer
-      - name: Generate Modules
-        run: npm run build:args
-        env:
-          PUPPETEER_CACHE_DIR: ${{ runner.temp }}/puppeteer
-      - name: Verify Generated Modules
-        run: |
-          test -s dist/iRingo.WeatherKit.sgmodule
-          test -s dist/iRingo.WeatherKit.lpx
-          test -s dist/iRingo.WeatherKit.snippet
-          test -s dist/iRingo.WeatherKit.stoverride
-          test -s dist/iRingo.WeatherKit.yaml
-          test -s template/boxjs.settings.json
-      - name: Upload Modules
-        uses: actions/upload-artifact@v4
+      - name: Generate modules and settings
+        run: npm run ${{ inputs.dev && 'build:dev-args' || 'build:args' }}
+      - uses: actions/upload-artifact@v7
         with:
           name: modules
           path: dist
           if-no-files-found: error
 
   package:
-    name: Assemble Artifact
-    needs: [scripts, modules]
+    needs: [version, scripts, modules]
+    env:
+      BUILD_VERSION: ${{ needs.version.outputs.version }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          ref: ${{ github.sha }}
-      - name: Download Script Bundles
-        uses: actions/download-artifact@v4
+          node-version: "26"
+      - uses: actions/download-artifact@v8
         with:
           name: scripts
           path: dist
-      - name: Download Modules
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: modules
           path: dist
-      - name: Verify Complete Artifact
+      - name: Verify complete artifact
         run: |
-          test -s dist/request.bundle.js
-          test -s dist/response.bundle.js
-          for file in dist/iRingo.WeatherKit.sgmodule dist/iRingo.WeatherKit.lpx dist/iRingo.WeatherKit.snippet dist/iRingo.WeatherKit.stoverride dist/iRingo.WeatherKit.yaml; do
-            test -s "$file"
-            grep -Fq "https://github.com/NSRingo/WeatherKit/releases/download/v" "$file"
-            grep -Fq "request.bundle.js" "$file"
-            grep -Fq "response.bundle.js" "$file"
-          done
-      - name: Upload Complete Artifact
-        uses: actions/upload-artifact@v4
+          npm run verify:artifacts -- "$CHANNEL"
+          node --test tests/preferences.test.mjs
+      - uses: actions/upload-artifact@v7
         with:
           name: artifact
           if-no-files-found: error

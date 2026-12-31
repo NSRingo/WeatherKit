@@ -6,7 +6,7 @@ import { ByteBuffer, Builder } from "flatbuffers";
 globalThis.$environment = { "surge-version": "test" };
 globalThis.$persistentStore = { read: () => null, write: () => true };
 globalThis.$argument = { LogLevel: "OFF", Storage: "Argument" };
-const [{ Response }, { Request }, { default: ColorfulClouds }] = await Promise.all([import("../src/process/Response.dev.mjs"), import("../src/process/Request.dev.mjs"), import("../src/class/ColorfulClouds.mjs")]);
+const [{ Response }, { Request }, { default: ColorfulClouds }] = await Promise.all([import("../src/process/Response.mjs"), import("../src/process/Request.dev.mjs"), import("../src/class/ColorfulClouds.mjs")]);
 
 // 合成的 WK3 根响应，所有取值均为虚构；真机成对样本保留在闭源协议仓 apple.WeatherKit。
 // Synthetic WK3 root response with fictional values only; the paired on-device

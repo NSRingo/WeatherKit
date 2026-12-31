@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { WK2, WK3 } from "@nsringo/weatherkit";
 import { Builder, ByteBuffer } from "flatbuffers";
 
-// 平台模拟回放：加载实际构建产物（dist/*.bundle.js），以 Surge 语义全局环境驱动，
-// 核对响应格式与字节结果。dist 缺失时跳过（先运行 npm run build / build:dev）。
-const devBundle = new URL("../dist/response.dev.bundle.js", import.meta.url);
-const releaseBundle = new URL("../dist/response.bundle.js", import.meta.url);
-const bundlesExist = existsSync(devBundle) && existsSync(releaseBundle);
+// 用当前渠道的真实脚本回放天气响应，缺少构建产物时测试必须失败。
+// Replay the current channel's scripts and fail when a bundle is missing.
+const suffix = process.env.CHANNEL === "dev" ? ".dev" : "";
+const responseBundle = new URL(`../dist/response${suffix}.bundle.js`, import.meta.url);
+const requestBundle = new URL(`../dist/request${suffix}.bundle.js`, import.meta.url);
 
 const fixture = new Uint8Array(readFileSync(new URL("./fixtures/wk3-aq.synthetic.bin", import.meta.url)));
 
@@ -84,13 +84,13 @@ async function replay(bundleUrl, tag) {
     return output;
 }
 
-test("dev bundle replaces WK3 AQ via canned providers and keeps other roots", { skip: !bundlesExist && "dist bundles not built" }, async () => {
+test("bundle replaces WK3 AQ via canned providers and keeps other roots", async () => {
     replayGlobals({
         url: "https://weatherkit.apple.com/api/v3/weather/en-US/31.25/121.5?country=CN&dataSets=airQuality,currentWeather,forecastNextHour,weatherAlerts",
         body: fixture.slice(),
         withProviders: true,
     });
-    const output = await replay(devBundle, "aq-replace");
+    const output = await replay(responseBundle, "aq-replace");
     const aq = WK3.Weather.getRootAsWeather(new ByteBuffer(output.body)).airQuality();
     assert.equal(aq.index(), 87);
     assert.equal(aq.categoryIndex(), 2);
@@ -99,7 +99,7 @@ test("dev bundle replaces WK3 AQ via canned providers and keeps other roots", { 
     assert.equal(output.body.length > fixture.length, true, "replaced AQ child grows the buffer");
 });
 
-test("dev bundle preserves the original package when WK3 AQ decode fails", { skip: !bundlesExist && "dist bundles not built" }, async () => {
+test("bundle preserves the original package when WK3 AQ decode fails", async () => {
     const bytes = fixture.slice();
     const bb = new ByteBuffer(bytes);
     const aq = WK3.Weather.getRootAsWeather(bb).airQuality();
@@ -108,42 +108,42 @@ test("dev bundle preserves the original package when WK3 AQ decode fails", { ski
         url: "https://weatherkit.apple.com/api/v3/weather/en-US/31.25/121.5?country=CN&dataSets=airQuality,currentWeather",
         body: bytes,
     });
-    const output = await replay(devBundle, "aq-rejected");
+    const output = await replay(responseBundle, "aq-rejected");
     assert.deepEqual(output.body, bytes);
 });
 
-test("dev bundle passes WK3 through untouched when AQ is not requested", { skip: !bundlesExist && "dist bundles not built" }, async () => {
+test("bundle passes WK3 through untouched when AQ is not requested", async () => {
     replayGlobals({
         url: "https://weatherkit.apple.com/api/v3/weather/en-US/31.25/121.5?country=CN&dataSets=forecastNextHour",
         body: fixture.slice(),
     });
-    const output = await replay(devBundle, "aq-not-requested");
+    const output = await replay(responseBundle, "aq-not-requested");
     assert.deepEqual(output.body, fixture);
 });
 
-test("release bundle processes WK3 with the same business rules as dev", { skip: !bundlesExist && "dist bundles not built" }, async () => {
+test("bundle processes WK3 when only AQ and current weather are requested", async () => {
     replayGlobals({
         url: "https://weatherkit.apple.com/api/v3/weather/en-US/31.25/121.5?country=CN&dataSets=airQuality,currentWeather",
         body: fixture.slice(),
         withProviders: true,
     });
-    const output = await replay(releaseBundle, "release-v3");
+    const output = await replay(responseBundle, "release-v3");
     const aq = WK3.Weather.getRootAsWeather(new ByteBuffer(output.body)).airQuality();
     assert.equal(aq.index(), 87);
     assert.match(aq.metadata().providerName(), /彩云天气/);
 });
 
-test("release bundle keeps the WK2 path byte-identical without injections", { skip: !bundlesExist && "dist bundles not built" }, async () => {
+test("bundle keeps the WK2 path byte-identical without injections", async () => {
     replayGlobals({
         url: "https://weatherkit.apple.com/api/v2/weather/en-US/31.25/121.5?dataSets=currentWeather",
         body: wk2Empty.slice(),
     });
     globalThis.$argument.DataSets = [];
-    const output = await replay(releaseBundle, "release-v2");
+    const output = await replay(responseBundle, "release-v2");
     assert.deepEqual(output.body, wk2Empty);
 });
 
-test("dev bundles process a naturally-JSON WK3 response and never negotiate Accept", { skip: !bundlesExist && "dist bundles not built" }, async () => {
+test("bundles process a naturally-JSON WK3 response and never negotiate Accept", async () => {
     const original = { currentWeather: { metadata: { providerName: "Apple", temporarilyUnavailable: false }, temperature: 20, conditionCode: "RAIN", retainedField: 42 }, unknown: { conditionCode: "untouched" } };
     replayGlobals({
         url: "https://weatherkit.apple.com/api/v3/weather/zh-Hans/22.54/114.06?country=CN&dataSets=currentWeather",
@@ -151,7 +151,6 @@ test("dev bundles process a naturally-JSON WK3 response and never negotiate Acce
         withProviders: true,
     });
     globalThis.$request.headers = { "User-Agent": "WeatherKit_Weather_macOS_Version_27.3", accept: "application/vnd.apple.flatbuffer" };
-    const requestBundle = new URL("../dist/request.dev.bundle.js", import.meta.url);
     const negotiated = await new Promise((resolve, reject) => {
         globalThis.$done = resolve;
         import(`${requestBundle.href}?replay=wk3-json-passive`).catch(reject);
@@ -162,7 +161,7 @@ test("dev bundles process a naturally-JSON WK3 response and never negotiate Acce
     globalThis.$response = { status: 200, headers: { "Content-Type": "application/json", ETag: "old" }, body: JSON.stringify(original) };
     const output = await new Promise((resolve, reject) => {
         globalThis.$done = resolve;
-        import(`${devBundle.href}?replay=wk3-json-response`).catch(reject);
+        import(`${responseBundle.href}?replay=wk3-json-response`).catch(reject);
     });
     assert.equal(typeof output.body, "string", "JSON response keeps a text body");
     const body = JSON.parse(output.body);
@@ -174,3 +173,32 @@ test("dev bundles process a naturally-JSON WK3 response and never negotiate Acce
     assert.equal(output.headers.ETag, undefined);
     assert.equal(output.headers["Cache-Control"], "no-store");
 });
+
+for (const [storage, shouldReplace] of [
+    [undefined, false],
+    ["PersistentStore", false],
+    ["Argument", true],
+    ["database", true],
+]) {
+    test(`panel data sets and provider follow ${storage ?? "default"} precedence`, async () => {
+        const original = { currentWeather: { metadata: { providerName: "Apple", temporarilyUnavailable: false }, temperature: 20, conditionCode: "RAIN" } };
+        for (const [index, settings] of [{ DataSets: [] }, { Weather: { Provider: "WeatherKit" } }].entries()) {
+            replayGlobals({
+                url: "https://weatherkit.apple.com/api/v3/weather/zh-Hans/22.54/114.06?country=CN&dataSets=currentWeather",
+                body: new Uint8Array(),
+                withProviders: shouldReplace,
+            });
+            globalThis.$argument = { LogLevel: "OFF", DataSets: ["currentWeather"], Weather: { Provider: "ColorfulClouds" } };
+            if (storage) globalThis.$argument.Storage = storage;
+            globalThis.$persistentStore.read = key => (key === "iRingo" ? JSON.stringify({ WeatherKit: { Settings: settings }, TVKit: { Settings: { DataSets: [] } } }) : null);
+            globalThis.$response = { status: 200, headers: { "Content-Type": "application/json" }, body: JSON.stringify(original) };
+            const output = await new Promise((resolve, reject) => {
+                globalThis.$done = resolve;
+                import(`${responseBundle.href}?replay=panel-${storage}-${index}`).catch(reject);
+            });
+            const { currentWeather } = JSON.parse(output.body);
+            assert.equal(currentWeather.temperature, shouldReplace ? 27 : 20);
+            assert.equal(currentWeather.metadata.providerName, shouldReplace ? "彩云天气" : "Apple");
+        }
+    });
+}

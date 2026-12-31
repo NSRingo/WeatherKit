@@ -47,12 +47,12 @@ export default function parseWeatherKitURL(url = new URL($request.url)) {
             result.version = parameters?.version;
             result.language = localeParts.join("-") || undefined;
             switch (result.version) {
+                case "v2":
                 case "v3":
                     result.latitude = Number(parameters.latitude);
                     result.longitude = Number(parameters.longitude);
                     break;
                 case "v1":
-                case "v2":
                 default:
                     result.latitude = parameters?.latitude;
                     result.longitude = parameters?.longitude;

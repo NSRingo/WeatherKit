@@ -1,10 +1,10 @@
 #!name =  iRingo: 🌤 WeatherKit (Rewrite)
 #!desc = iOS 18 & macOS 15 & watchOS 11\n1.解锁全部天气功能\n2.修改空气质量数据\n3.修改下一小时降水数据\n4.修改天气数据\n5.修改天气预警数据
-#!openUrl = http://boxjs.com/#/app/iRingo.WeatherKit
 #!author = VirgilClyne[https://github.com/VirgilClyne],WordlessEcho[https://github.com/WordlessEcho],001[https://github.com/001ProMax],hhh2210[https://github.com/hhh2210]
 #!homepage = https://NSRingo.github.io/guide/Weather/weather-kit
 #!icon = https://developer.apple.com/assets/elements/icons/weatherkit/weatherkit-128x128.png
 #!category =  iRingo
+#!date = 2026-12-31 01:51:40
 #!arguments = endpoint:weatherkit.pages.dev
 #!arguments-desc = endpoint: [重写] 服务端点\n    ├ weatherkit.pages.dev: 首选；直连；无需代理\n    ├ dev.weatherkit.pages.dev: 开发版\n    └ weather.nanocat.cloud: Worker 版；需要代理
 
@@ -12,7 +12,7 @@
 DOMAIN,weather-analytics-events.apple.com,REJECT-DROP
 DOMAIN-SUFFIX,tthr.apple.com,REJECT-DROP
 DOMAIN,tether.edge.apple,REJECT-DROP
-AND,((OR,((IP-ASN,714,no-resolve),(IP-ASN,6185,no-resolve))),(PROTOCOL,QUIC)),REJECT-DROP
+AND,((OR,((IP-ASN,714,no-resolve),(IP-ASN,6185,no-resolve))),(PROTOCOL,QUIC),(NOT,((DOMAIN,mask-api.icloud.com)))),REJECT-DROP
 
 [URL Rewrite]
 # 🌤 WeatherKit.api.v1.availability.response
