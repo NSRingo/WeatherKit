@@ -9,12 +9,9 @@ const suffix = dev ? ".dev" : "";
 const version = dev ? `dev.${execFileSync("git", ["rev-parse", "--short=7", "HEAD"], { encoding: "utf8" }).trim()}` : process.env.BUILD_VERSION || "0.0.0-local";
 
 test("WeatherKit HEAD reports the build and GET returns the channel panel", async () => {
-    const body = await readFile(`dist/iRingo.WeatherKit${suffix}.PreferencePanes.json`, "utf8");
+    const body = await readFile("dist/iRingo.WeatherKit.PreferencePanes.json", "utf8");
     const panel = JSON.parse(body);
-    assert.equal(panel.id, "iRingo.WeatherKit");
-    assert.deepEqual(panel.keys, ["@iRingo.WeatherKit.Settings", "@iRingo.WeatherKit.Caches"]);
-    assert.equal(panel.name, dev ? " iRingo: 🌤 WeatherKit β" : " iRingo: 🌤 WeatherKit");
-    assert.equal(panel.repo, dev ? "https://github.com/NSRingo/WeatherKit/tree/dev" : "https://github.com/NSRingo/WeatherKit");
+    assert.ok(Array.isArray(panel));
     const keys = ["DataSets", "Weather.Provider", "WeatherAlerts.Provider", "NextHour.Provider", "AirQuality.Current.Pollutants.Provider", "AirQuality.Calculate.Algorithm", "API.ColorfulClouds.Token", "API.QWeather.Host", "API.QWeather.Token", "API.WAQI.Token", "LogLevel"];
     if (dev) {
         keys.push(
@@ -30,8 +27,8 @@ test("WeatherKit HEAD reports the build and GET returns the channel panel", asyn
             "AirQuality.Calculate.AllowOverRange",
         );
     }
-    assert.deepEqual(panel.settings.map(field => field.id).sort(), keys.map(key => `@iRingo.WeatherKit.Settings.${key}`).sort());
-    const datasets = panel.settings.find(field => field.id === "@iRingo.WeatherKit.Settings.DataSets");
+    assert.deepEqual(panel.map(field => field.id).sort(), keys.map(key => `@iRingo.WeatherKit.Settings.${key}`).sort());
+    const datasets = panel.find(field => field.id === "@iRingo.WeatherKit.Settings.DataSets");
     const expected = ["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "weatherAlerts"];
     if (dev) expected.push("news", "weatherChange", "trendComparison", "locationInfo");
     assert.deepEqual(datasets.items.map(item => item.key).sort(), expected.sort());

@@ -5,6 +5,7 @@ const devArgs: ArgumentItem[] = [...dataSetsFull, ...weatherFull, ...weatherAler
 
 export default defineConfig({
     output: {
+        dts: { isExported: true, path: "./src/types.d.ts" },
         surge: {
             path: "./dist/iRingo.WeatherKit.dev.sgmodule",
             template: "./template/surge.dev.handlebars",
@@ -26,7 +27,7 @@ export default defineConfig({
             },
         ],
         boxjsSettings: {
-            path: "./dist/iRingo.WeatherKit.dev.boxjs.json",
+            path: "./dist/iRingo.WeatherKit.PreferencePanes.json",
             scope: "@iRingo.WeatherKit.Settings",
         },
     },

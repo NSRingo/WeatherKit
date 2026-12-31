@@ -1,9 +1,0 @@
-{
-    "id": "iRingo.WeatherKit",
-    "name": " iRingo: 🌤 WeatherKit",
-    "descs_html": ["请参照<a href=\"https://NSRingo.github.io/guide/Weather/weather-kit\">🌤 WeatherKit</a>的使用说明进行配置"],
-    "keys": ["@iRingo.WeatherKit.Settings", "@iRingo.WeatherKit.Caches"],
-    "author": "@NSRingo",
-    "repo": "https://github.com/NSRingo/WeatherKit",
-    "icons": ["https://developer.apple.com/assets/elements/icons/weatherkit/weatherkit-128x128.png", "https://developer.apple.com/assets/elements/icons/weatherkit/weatherkit-128x128.png"]
-}

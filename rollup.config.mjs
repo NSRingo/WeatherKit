@@ -7,10 +7,9 @@ import pkg from "./package.json" with { type: "json" };
 
 /**
  * 从同次构建的 JSON 生成纯配置响应。 / Emit config-only responses from this build's JSON.
- * @param {string} [suffix] 开发版后缀 / Development suffix.
  * @returns {import("rollup").Plugin} 配置产物插件 / Configuration artifact plugin.
  */
-export function configAsset(suffix = "") {
+export function configAsset() {
     return {
         name: "boxjs-config",
         resolveId(id) {
@@ -18,7 +17,7 @@ export function configAsset(suffix = "") {
         },
         async load(id) {
             if (id !== "\0config") return;
-            const body = await readFile(`./dist/iRingo.WeatherKit${suffix}.PreferencePanes.json`, "utf8");
+            const body = await readFile("./dist/iRingo.WeatherKit.PreferencePanes.json", "utf8");
             const version = process.env.BUILD_VERSION || pkg.version || "dev";
             return `const response = {status: 200, headers: {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-PreferencePanes-Version":${JSON.stringify(version)}}, body: $request.method === "HEAD" ? "" : ${JSON.stringify(body)}};\n$done(typeof $task === "undefined" ? {response} : {...response, status:"HTTP/1.1 200 OK"});\n`;
         },

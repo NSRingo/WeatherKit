@@ -1,20 +1,11 @@
 import { defineConfig } from "@nsnanocat/arguments-builder";
-
-const endpoint = {
-    key: "endpoint",
-    name: "[重写] 服务端点",
-    defaultValue: "weatherkit.pages.dev",
-    type: "string" as const,
-    options: [
-        { key: "weatherkit.pages.dev", label: "首选；直连；无需代理" },
-        { key: "dev.weatherkit.pages.dev", label: "开发版" },
-        { key: "weather.nanocat.cloud", label: "Worker 版；需要代理" },
-    ],
-};
+import { endpoint } from "./arguments-builder.full.config.ts";
 
 export default defineConfig({
     args: [endpoint],
     output: {
+        // 1.8.7 的 build 总会写入 BoxJs 文件，纯重写模块无需发布设置。
+        boxjsSettings: { path: "/dev/null" },
         surge: {
             path: "./dist/iRingo.WeatherKit.Rewrite.sgmodule",
             template: "./template/surge.rewrite.handlebars",

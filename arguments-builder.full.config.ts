@@ -1,39 +1,7 @@
-import { type ArgumentItem, defineConfig } from "@nsnanocat/arguments-builder";
+import type { ArgumentItem } from "@nsnanocat/arguments-builder";
 import database from "./src/function/database.mjs";
 
-export const output = {
-    surge: {
-        path: "./dist/iRingo.WeatherKit.sgmodule",
-        transformEgern: {
-            enable: true,
-            path: "./dist/iRingo.WeatherKit.yaml",
-        },
-    },
-    loon: {
-        path: "./dist/iRingo.WeatherKit.lpx",
-    },
-    customItems: [
-        { path: "./dist/iRingo.WeatherKit.srmodule", template: "./template/shadowrocket.handlebars" },
-        {
-            path: "./dist/iRingo.WeatherKit.snippet",
-            template: "./template/quantumultx.handlebars",
-        },
-        {
-            path: "./dist/iRingo.WeatherKit.stoverride",
-            template: "./template/stash.handlebars",
-        },
-    ],
-    dts: {
-        isExported: true,
-        path: "./src/types.d.ts",
-    },
-    boxjsSettings: {
-        path: "./dist/boxjs.settings.json",
-        scope: "@iRingo.WeatherKit.Settings",
-    },
-};
-
-const dataSets: ArgumentItem[] = [
+export const dataSets: ArgumentItem[] = [
     {
         key: "DataSets",
         name: "[数据集]",
@@ -94,7 +62,7 @@ const weatherProvider: ArgumentItem = {
     description: "使用选定的数据源替换天气数据。",
 };
 
-const weather = [weatherProvider];
+export const weather = [weatherProvider];
 export const weatherFull = [weatherReplace, weatherProvider];
 
 const weatherAlertsProvider: ArgumentItem = {
@@ -223,7 +191,7 @@ const airQualityCurrentIndexForceCNPrimaryPollutants: ArgumentItem = {
 
 const airQualityCurrentFull = [airQualityCurrentPollutantsProvider, airQualityCurrentPollutantsUnitsReplace, airQualityCurrentPollutantsUnitsMode, airQualityCurrentIndexReplace, airQualityCurrentIndexProvider, airQualityCurrentIndexForceCNPrimaryPollutants];
 
-const airQuality = [airQualityCurrentPollutantsProvider];
+export const airQuality = [airQualityCurrentPollutantsProvider];
 
 const airQualityComparisonReplace: ArgumentItem = {
     key: "AirQuality.Comparison.ReplaceWhenCurrentChange",
@@ -290,7 +258,7 @@ const calculateAllowOverRange: ArgumentItem = {
     description: "允许美标和国标的指数超过500。超过500时，指示颜色的小圆点会消失。",
 };
 
-const calculate = [calculateAlgorithm];
+export const calculate = [calculateAlgorithm];
 export const calculateFull = [calculateAlgorithm, calculateAllowOverRange];
 
 export const api: ArgumentItem[] = [
@@ -362,7 +330,14 @@ export const logLevel: ArgumentItem[] = [
     },
 ];
 
-export const args = [...dataSets, ...weather, ...weatherAlerts, ...nextHour, ...airQuality, ...calculate, ...api, ...storage, ...logLevel];
-export const argsFull = [...dataSetsFull, ...weatherFull, ...weatherAlerts, ...nextHour, ...airQualityFull, ...calculateFull, ...api, ...storage, ...logLevel];
-
-export default defineConfig({ output, args: argsFull });
+export const endpoint: ArgumentItem = {
+    key: "endpoint",
+    name: "[重写] 服务端点",
+    defaultValue: "weatherkit.pages.dev",
+    type: "string",
+    options: [
+        { key: "weatherkit.pages.dev", label: "首选；直连；无需代理" },
+        { key: "dev.weatherkit.pages.dev", label: "开发版" },
+        { key: "weather.nanocat.cloud", label: "Worker 版；需要代理" },
+    ],
+};

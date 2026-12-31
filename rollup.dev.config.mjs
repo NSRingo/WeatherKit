@@ -14,5 +14,5 @@ export default [
         },
         plugins: [alias({ entries: [{ find: "@nsringo/weatherkit", replacement: path.resolve(import.meta.dirname, "node_modules/@nsringo/weatherkit/dist/index.js") }] }), nodeResolve()],
     })),
-    { input: "config", output: { file: "./dist/config.dev.bundle.js", format: "es" }, plugins: [configAsset(".dev")] },
+    { input: "config", output: { file: "./dist/config.dev.bundle.js", format: "es" }, plugins: [configAsset()] },
 ];
