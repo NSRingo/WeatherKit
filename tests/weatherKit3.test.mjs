@@ -307,6 +307,7 @@ test("WK3 preserves the last registered product when replacing AQ", async t => {
 test("WK3 injects a physically missing nextHour product into slot 5", async t => {
     t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => structuredClone(replacement));
     t.mock.method(ColorfulClouds.prototype, "YesterdayAirQuality", async () => ({ ...structuredClone(replacement), index: 25, categoryIndex: 1 }));
+    t.mock.method(Date, "now", () => nextHourReplacement.forecastStart * 1000);
     t.mock.method(ColorfulClouds.prototype, "Minutely", async () => structuredClone(nextHourReplacement));
     t.mock.method(QWeather.prototype, "WeatherAlertWeb", async () => assert.fail("missing alerts collection must not trigger alert injection"));
     const output = (await response(buildWK3([[0, buildWK3AirQuality]]))).body;
@@ -344,6 +345,7 @@ test("WK3 keeps an existing Apple nextHour product and never calls the provider,
 test("WK3 merges weather alerts in slot 9 and rewrites detailsUrl when changed", async t => {
     t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => structuredClone(replacement));
     t.mock.method(ColorfulClouds.prototype, "YesterdayAirQuality", async () => ({ ...structuredClone(replacement), index: 25, categoryIndex: 1 }));
+    t.mock.method(Date, "now", () => nextHourReplacement.forecastStart * 1000);
     t.mock.method(ColorfulClouds.prototype, "Minutely", async () => structuredClone(nextHourReplacement));
     t.mock.method(QWeather.prototype, "WeatherAlertWeb", async () => ({
         metadata: { providerName: "和风天气", temporarilyUnavailable: false },
@@ -383,6 +385,7 @@ test("WK3 preserves Apple AQ and writes next-hour rain when the AQ provider thro
     const aq = t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => {
         throw new TypeError("invalid provider response");
     });
+    t.mock.method(Date, "now", () => nextHourReplacement.forecastStart * 1000);
     t.mock.method(ColorfulClouds.prototype, "Minutely", async () => structuredClone(nextHourReplacement));
     const input = buildWK3([[0, buildWK3AirQuality]]);
     const output = (await response(input)).body;
@@ -419,6 +422,7 @@ test("WK3 skips a failed AQ slot but still merges alerts", async t => {
 });
 
 test("WK3 含未知枚举的注入产品在包级 codec 处整产品拒收", async t => {
+    t.mock.method(Date, "now", () => nextHourReplacement.forecastStart * 1000);
     t.mock.method(ColorfulClouds.prototype, "Minutely", async () => ({
         ...structuredClone(nextHourReplacement),
         condition: [{ startTime: 2000000060, endTime: 2000000180, forecastToken: "NOT_A_TOKEN", beginCondition: "RAIN", endCondition: "RAIN", parameters: [] }],
@@ -445,6 +449,7 @@ test("Summary generates condition shape by target version at creation", async ()
 test("WK3 writes multi-element UInt8 summary condition vectors", async t => {
     t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => structuredClone(replacement));
     t.mock.method(ColorfulClouds.prototype, "YesterdayAirQuality", async () => ({ ...structuredClone(replacement), index: 25, categoryIndex: 1 }));
+    t.mock.method(Date, "now", () => nextHourReplacement.forecastStart * 1000);
     t.mock.method(ColorfulClouds.prototype, "Minutely", async () => ({
         ...structuredClone(nextHourReplacement),
         summary: [{ startTime: 2000000000, endTime: 2000000180, precipitationChance: 80, precipitationIntensity: 1.5, condition: ["RAIN", "SNOW"] }],
@@ -455,4 +460,17 @@ test("WK3 writes multi-element UInt8 summary condition vectors", async t => {
     assert.equal(summary.conditionLength(), 2);
     assert.deepEqual([summary.condition(0), summary.condition(1)], [2, 3]);
     assert.equal(weather.airQuality().index(), 175);
+});
+
+test("WK3 rejects expired provider minutes despite a fresh metadata expiry", async t => {
+    globalThis.$argument.DataSets = ["forecastNextHour"];
+    const end = nextHourReplacement.forecastEnd;
+    t.mock.method(Date, "now", () => end * 1000);
+    const provider = t.mock.method(ColorfulClouds.prototype, "Minutely", async () => ({
+        ...structuredClone(nextHourReplacement),
+        metadata: { ...nextHourReplacement.metadata, expireTime: end + 600 },
+    }));
+    const bytes = buildWK3([[0, buildWK3AirQuality]]);
+    assert.deepEqual((await response(bytes)).body, bytes);
+    assert.equal(provider.mock.callCount(), 1);
 });
