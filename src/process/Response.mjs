@@ -267,9 +267,8 @@ async function InjectForecastDaily(forecastDaily, Settings, enviroments) {
             break;
         }
     }
-    if (newForecastDaily?.metadata) {
+    if (newForecastDaily?.metadata && Weather.mergeForecastRows(forecastDaily?.days, newForecastDaily.days) > 0) {
         forecastDaily.metadata = { ...forecastDaily?.metadata, ...newForecastDaily.metadata };
-        Weather.mergeForecast(forecastDaily?.days, newForecastDaily?.days);
         forecastDaily.metadata.providerLogo ||= providerNameToLogo(forecastDaily.metadata.providerName, enviroments.version);
         //Console.debug(`forecastDaily: ${JSON.stringify(forecastDaily, null, 2)}`);
     }
@@ -308,9 +307,8 @@ async function InjectForecastHourly(forecastHourly, Settings, enviroments) {
             break;
         }
     }
-    if (newForecastHourly?.metadata) {
+    if (newForecastHourly?.metadata && Weather.mergeForecastRows(forecastHourly?.hours, newForecastHourly.hours) > 0) {
         forecastHourly.metadata = { ...forecastHourly?.metadata, ...newForecastHourly.metadata };
-        forecastHourly.hours = Weather.mergeForecast(forecastHourly?.hours, newForecastHourly?.hours);
         forecastHourly.metadata.providerLogo ||= providerNameToLogo(forecastHourly.metadata.providerName, enviroments.version);
         //Console.debug(`forecastHourly: ${JSON.stringify(forecastHourly, null, 2)}`);
     }
