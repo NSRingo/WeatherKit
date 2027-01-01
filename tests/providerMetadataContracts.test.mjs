@@ -71,6 +71,44 @@ test("ColorfulClouds maps the API latitude-longitude response order in every wea
     }
 });
 
+test("ColorfulClouds shares a pending realtime request across weather, air quality and alerts", async t => {
+    const payload = structuredClone(colorfulRealtime);
+    payload.result.realtime.air_quality = { aqi: { usa: 25, chn: 40 }, pm25: 20 };
+    payload.result.alert = { status: "ok", content: [{ alertId: "wind", code: "0501", pubtimestamp: serverTime }] };
+    const get = t.mock.method(globalThis.$httpClient, "get", (_, callback) => {
+        queueMicrotask(() => callback(null, { status: 200, headers: {} }, JSON.stringify(payload)));
+    });
+    const provider = new ColorfulClouds(parameters, "token");
+    const [weather, air, alerts] = await Promise.all([provider.CurrentWeather(), provider.CurrentAirQuality(true), provider.WeatherAlert()]);
+    assert.equal(get.mock.callCount(), 1);
+    assert.equal(weather.temperature, 26);
+    assert.equal(air.index, 25);
+    assert.equal(alerts.alerts[0].identifier, "wind");
+    await provider.CurrentWeather();
+    assert.equal(get.mock.callCount(), 1);
+});
+
+test("ColorfulClouds shares a realtime failure but allows a later retry", async t => {
+    const get = t.mock.method(globalThis.$httpClient, "get", (_, callback) => callback(null, { status: 200, headers: {} }, JSON.stringify(colorfulRealtime)));
+    get.mock.mockImplementationOnce((_, callback) => callback("offline", { status: 503, headers: {} }, ""));
+    const provider = new ColorfulClouds(parameters, "token");
+    const [weather, air] = await Promise.all([provider.CurrentWeather(), provider.CurrentAirQuality()]);
+    assert.equal(get.mock.callCount(), 1);
+    assert.equal(weather.metadata.temporarilyUnavailable, true);
+    assert.equal(air.metadata.temporarilyUnavailable, true);
+    assert.equal((await provider.CurrentWeather()).temperature, 26);
+    assert.equal(get.mock.callCount(), 2);
+});
+
+test("ColorfulClouds isolates concurrent realtime requests by provider instance", async t => {
+    const get = t.mock.method(globalThis.$httpClient, "get");
+    const first = new ColorfulClouds(parameters, "token");
+    const second = new ColorfulClouds({ ...parameters, longitude: 120 }, "token");
+    await Promise.all([first.CurrentWeather(), second.CurrentWeather()]);
+    assert.equal(get.mock.callCount(), 2);
+    assert.notEqual(get.mock.calls[0].arguments[0].url, get.mock.calls[1].arguments[0].url);
+});
+
 test("ColorfulClouds uses the selected AQI when the description is absent", async t => {
     const payload = structuredClone(colorfulRealtime);
     t.mock.method(globalThis.$httpClient, "get", (_, callback) => callback(null, { status: 200, headers: {} }, JSON.stringify(payload)));

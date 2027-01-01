@@ -215,6 +215,14 @@ export default class ColorfulClouds {
             return this.#cache.realtime;
         }
 
+        // Share only the pending request. A failed fetch must not prevent a later retry.
+        this.#cache.pendingRealtime ??= this.#fetchRealTime().finally(() => {
+            this.#cache.pendingRealtime = undefined;
+        });
+        return this.#cache.pendingRealtime;
+    }
+
+    async #fetchRealTime() {
         const request = {
             url: `${this.endpoint}/realtime?lang=${this.language}&alert=true`,
             headers: this.headers,
