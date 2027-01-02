@@ -203,7 +203,13 @@ export default class AirQuality {
             case "WAQI_InstantCast_CN_25_DRAFT": {
                 // PollutantsToInstantCastCN12 / PollutantsToInstantCastCN25 / #PollutantsToInstantCastCN
                 Console.info("☑️ PollutantsToInstantCastCN", `allowOverRange: ${allowOverRange}`, `forcePrimaryPollutant: ${forcePrimaryPollutant}`);
-                airQuality = AirQuality.#PollutantsToAirQuality(airQuality.pollutants, scale, { stpConversionFactors, allowOverRange });
+                let pollutants = airQuality.pollutants;
+                if (algorithm === "WAQI_InstantCast_CN_25_DRAFT" && Array.isArray(pollutants)) {
+                    // 浓度下限会把负值截为 0，计算前排除无效读数，保留实测的零值。
+                    // Reject invalid readings before clamping so negative values cannot become AQI zero.
+                    pollutants = pollutants.filter(p => Number.isFinite(p?.amount) && p.amount >= 0 && Object.hasOwn(scale.pollutants, p.pollutantType));
+                }
+                airQuality = AirQuality.#PollutantsToAirQuality(pollutants, scale, { stpConversionFactors, allowOverRange });
 
                 const isNotAvailable = !forcePrimaryPollutant && airQuality.index <= 50;
                 if (isNotAvailable) {

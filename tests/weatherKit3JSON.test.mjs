@@ -139,6 +139,46 @@ test("unselected products and unknown roots pass through byte-identical", async 
     assert.equal(output.headers.ETag, "old");
 });
 
+test("draft CN InstantCast preserves Apple AQ and validators when all concentrations are invalid", async () => {
+    globalThis.$argument.DataSets = ["airQuality"];
+    globalThis.$argument.AirQuality = {
+        Current: { Index: { Provider: "Calculate", Replace: ["HJ6332012"] } },
+        Calculate: { Algorithm: "WAQI_InstantCast_CN_25_DRAFT" },
+        Comparison: { ReplaceWhenCurrentChange: true },
+    };
+    const airQuality = {
+        metadata,
+        index: 40,
+        categoryIndex: 1,
+        scale: "HJ6332012.2604",
+        previousDayComparison: "SAME",
+        pollutants: [{ pollutantType: "PM2_5", amount: -1, units: "MICROGRAMS_PER_CUBIC_METER" }],
+    };
+    const input = response({ airQuality });
+    const original = structuredClone(input);
+    const output = await Response(request("airQuality"), input);
+    assert.equal(output.body, original.body);
+    assert.deepEqual(output.headers, original.headers);
+});
+
+test("draft CN InstantCast does not add an AQ product from an invalid provider reading", async t => {
+    globalThis.$argument.DataSets = ["airQuality"];
+    globalThis.$argument.AirQuality = {
+        Current: { Index: { Provider: "Calculate" }, Pollutants: { Provider: "ColorfulClouds" } },
+        Calculate: { Algorithm: "WAQI_InstantCast_CN_25_DRAFT" },
+    };
+    const provider = t.mock.method(ColorfulClouds.prototype, "CurrentAirQuality", async () => ({
+        metadata: { providerName: "彩云天气" },
+        pollutants: [{ pollutantType: "PM2_5", amount: -1, units: "MICROGRAMS_PER_CUBIC_METER" }],
+    }));
+    const input = response();
+    const original = structuredClone(input);
+    const output = await Response(request("airQuality"), input);
+    assert.equal(provider.mock.callCount(), 1);
+    assert.equal(output.body, original.body);
+    assert.deepEqual(output.headers, original.headers);
+});
+
 test("EAQI's unsupported CO sub-index does not roll back the whole AQ product", async t => {
     globalThis.$argument.DataSets = "airQuality,currentWeather";
     globalThis.$argument.AirQuality = { Calculate: { Algorithm: "EU_EAQI" }, Comparison: { ReplaceWhenCurrentChange: false } };

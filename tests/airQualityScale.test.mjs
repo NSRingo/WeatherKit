@@ -181,3 +181,26 @@ test("draft CN InstantCast classifies a computed AQI of zero in the lowest categ
     assert.equal(AirQuality.CategoryIndex(100, categories), 2);
     assert.equal(AirQuality.CategoryIndex(101, categories), 3);
 });
+
+test("draft CN InstantCast distinguishes invalid readings from a measured zero", () => {
+    const algorithm = "WAQI_InstantCast_CN_25_DRAFT";
+    const units = "MICROGRAMS_PER_CUBIC_METER";
+    const calculate = pollutants => AirQuality.Pollutants2AQI({ metadata: { providerName: "test" }, pollutants }, {}, { algorithm });
+    const invalid = { pollutantType: "PM2_5", amount: -1, units };
+
+    for (const amount of [-1, -0.5, null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+        const result = calculate([{ ...invalid, amount }]);
+        assert.equal(result.metadata.temporarilyUnavailable, true);
+        assert.equal(result.index, undefined);
+    }
+    assert.equal(calculate([invalid, { pollutantType: "NOT_AVAILABLE", amount: 0, units }]).metadata.temporarilyUnavailable, true);
+
+    for (const amount of [0, 10]) {
+        const result = calculate([invalid, { pollutantType: "PM10", amount, units }]);
+        assert.equal(result.metadata.temporarilyUnavailable, false);
+        assert.equal(result.index, amount);
+        assert.equal(result.categoryIndex, 1);
+        assert.equal(result.pollutants.length, 1);
+        assert.equal(result.pollutants[0].pollutantType, "PM10");
+    }
+});
