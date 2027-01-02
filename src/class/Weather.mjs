@@ -27,19 +27,38 @@ export default class Weather {
      * @returns {array} 原始气象数组
      */
     static mergeForecast(to = [], from = []) {
+        Weather.mergeForecastRows(to, from);
+        return to;
+    }
+
+    /**
+     * 按起报时间原地合并有序预报，跳过时间无效的记录。
+     * Merge sorted forecasts in place, skipping rows without a valid start time.
+     * @param {Array} to 原始预报 / Original forecast
+     * @param {Array} from 数据源预报 / Provider forecast
+     * @returns {number} 实际匹配的时段数 / Number of matched periods
+     */
+    static mergeForecastRows(to, from) {
+        if (!Array.isArray(to) || !Array.isArray(from)) return 0;
+        let matched = 0;
         let i = 0,
             j = 0;
-        while (i < to.length) {
-            const forecastStart = to[i].forecastStart;
-            const newForecastStart = j < from.length ? from[j].forecastStart : Number.POSITIVE_INFINITY;
+        while (i < to.length && j < from.length) {
+            const forecastStart = to[i]?.forecastStart;
+            const newForecastStart = from[j]?.forecastStart;
 
-            if (forecastStart === newForecastStart) {
+            if (!Number.isFinite(forecastStart)) {
+                i++;
+            } else if (!Number.isFinite(newForecastStart)) {
+                j++;
+            } else if (forecastStart === newForecastStart) {
                 //Console.debug(`${i}: ${newForecastStart} -> ${forecastStart}`);
                 // 原地把 from[j] 的字段合入 to[i]（A 冲突字段保留 or 被覆盖，看你需要）
                 if (Object.hasOwn(from[j], "daytimeForecast")) from[j].daytimeForecast = { ...to[i].daytimeForecast, ...from[j].daytimeForecast };
                 if (Object.hasOwn(from[j], "overnightForecast")) from[j].overnightForecast = { ...to[i].overnightForecast, ...from[j].overnightForecast };
                 if (Object.hasOwn(from[j], "restOfDayForecast")) from[j].restOfDayForecast = { ...to[i].restOfDayForecast, ...from[j].restOfDayForecast };
                 Object.assign(to[i], from[j]); // 或者：Object.assign(to[i], {/* 自定义映射 */})
+                matched++;
                 i++;
                 j++;
             } else if (newForecastStart < forecastStart) {
@@ -50,7 +69,7 @@ export default class Weather {
                 i++; // to 无匹配，保留 to[i]
             }
         }
-        return to; // 可选：返回同一个引用
+        return matched;
     }
 
     static ConvertWeatherCode(skycon) {

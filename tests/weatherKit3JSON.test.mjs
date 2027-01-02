@@ -205,3 +205,42 @@ test("JSON response passes the actual version and format to the provider", async
     assert.deepEqual(versions, [["v3", "json"]]);
     assert.match(output.currentWeather.metadata.providerLogo, /\/v3\//);
 });
+
+test("hourly and daily attribution stays with Apple if no forecast starts match", async t => {
+    const provider = { providerName: "彩云天气", providerLogo: "other" };
+    t.mock.method(ColorfulClouds.prototype, "Daily", async () => ({ metadata: provider, days: [{ forecastStart: time - 1800, temperatureMax: 29 }] }));
+    t.mock.method(ColorfulClouds.prototype, "ForecastHourly", async () => ({ metadata: provider, hours: [{ forecastStart: time + 1800, temperature: 25 }] }));
+    const input = response();
+    const original = structuredClone(input);
+    const output = await Response(request("forecastDaily,forecastHourly"), input);
+    assert.equal(output.body, original.body);
+    assert.deepEqual(output.headers, original.headers);
+});
+
+test("partial hourly matches update the source only for the matched product", async t => {
+    const provider = { providerName: "彩云天气" };
+    t.mock.method(ColorfulClouds.prototype, "Daily", async () => ({ metadata: provider, days: [] }));
+    t.mock.method(ColorfulClouds.prototype, "ForecastHourly", async () => ({ metadata: provider, hours: [{ forecastStart: time + 3600, temperature: 25 }] }));
+    const apple = appleBody();
+    apple.forecastHourly.hours.push({ forecastStart: time + 3600, temperature: 21 });
+    const result = JSON.parse((await Response(request("forecastDaily,forecastHourly"), response(apple))).body);
+    assert.deepEqual(result.forecastDaily, apple.forecastDaily);
+    assert.deepEqual(result.forecastHourly.hours[0], apple.forecastHourly.hours[0]);
+    assert.equal(result.forecastHourly.hours[1].temperature, 25);
+    assert.equal(result.forecastHourly.metadata.providerName, provider.providerName);
+});
+
+test("invalid forecast rows do not block later hourly or daily matches", async t => {
+    const provider = { providerName: "彩云天气" };
+    const apple = appleBody();
+    apple.forecastHourly.hours.unshift(null, { temperature: 18 });
+    t.mock.method(ColorfulClouds.prototype, "ForecastHourly", async () => ({ metadata: provider, hours: [{ temperature: 12 }, { forecastStart: time, temperature: 26 }] }));
+    t.mock.method(ColorfulClouds.prototype, "Daily", async () => ({ metadata: provider, days: [null, { forecastStart: "invalid" }, { forecastStart: time, temperatureMax: 30 }] }));
+
+    const result = JSON.parse((await Response(request("forecastDaily,forecastHourly"), response(apple))).body);
+    assert.deepEqual(result.forecastHourly.hours.slice(0, 2), apple.forecastHourly.hours.slice(0, 2));
+    assert.equal(result.forecastHourly.hours[2].temperature, 26);
+    assert.equal(result.forecastDaily.days[0].temperatureMax, 30);
+    assert.equal(result.forecastHourly.metadata.providerName, provider.providerName);
+    assert.equal(result.forecastDaily.metadata.providerName, provider.providerName);
+});
