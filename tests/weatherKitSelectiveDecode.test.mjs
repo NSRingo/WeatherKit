@@ -741,7 +741,8 @@ function captureConsole(run) {
     }
 }
 
-test("WK2 injects missing next-hour data once and leaves an unreadable product intact", async () => {
+test("WK2 injects missing next-hour data once and leaves an unreadable product intact", async t => {
+    t.mock.method(Date, "now", () => Date.parse(qWeatherMinutelyAPI.updateTime));
     const previous = globalThis.$argument;
     const http = globalThis.$httpClient;
     let calls = 0;
