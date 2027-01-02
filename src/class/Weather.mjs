@@ -31,17 +31,27 @@ export default class Weather {
         return to;
     }
 
-    // Count matches during the existing merge so callers can keep Apple's attribution on a miss.
+    /**
+     * 按起报时间原地合并有序预报，跳过时间无效的记录。
+     * Merge sorted forecasts in place, skipping rows without a valid start time.
+     * @param {Array} to 原始预报 / Original forecast
+     * @param {Array} from 数据源预报 / Provider forecast
+     * @returns {number} 实际匹配的时段数 / Number of matched periods
+     */
     static mergeForecastRows(to, from) {
         if (!Array.isArray(to) || !Array.isArray(from)) return 0;
         let matched = 0;
         let i = 0,
             j = 0;
         while (i < to.length && j < from.length) {
-            const forecastStart = to[i].forecastStart;
-            const newForecastStart = from[j].forecastStart;
+            const forecastStart = to[i]?.forecastStart;
+            const newForecastStart = from[j]?.forecastStart;
 
-            if (forecastStart != null && forecastStart === newForecastStart) {
+            if (!Number.isFinite(forecastStart)) {
+                i++;
+            } else if (!Number.isFinite(newForecastStart)) {
+                j++;
+            } else if (forecastStart === newForecastStart) {
                 //Console.debug(`${i}: ${newForecastStart} -> ${forecastStart}`);
                 // 原地把 from[j] 的字段合入 to[i]（A 冲突字段保留 or 被覆盖，看你需要）
                 if (Object.hasOwn(from[j], "daytimeForecast")) from[j].daytimeForecast = { ...to[i].daytimeForecast, ...from[j].daytimeForecast };

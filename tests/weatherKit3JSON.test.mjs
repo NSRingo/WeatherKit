@@ -229,3 +229,18 @@ test("partial hourly matches update the source only for the matched product", as
     assert.equal(result.forecastHourly.hours[1].temperature, 25);
     assert.equal(result.forecastHourly.metadata.providerName, provider.providerName);
 });
+
+test("invalid forecast rows do not block later hourly or daily matches", async t => {
+    const provider = { providerName: "彩云天气" };
+    const apple = appleBody();
+    apple.forecastHourly.hours.unshift(null, { temperature: 18 });
+    t.mock.method(ColorfulClouds.prototype, "ForecastHourly", async () => ({ metadata: provider, hours: [{ temperature: 12 }, { forecastStart: time, temperature: 26 }] }));
+    t.mock.method(ColorfulClouds.prototype, "Daily", async () => ({ metadata: provider, days: [null, { forecastStart: "invalid" }, { forecastStart: time, temperatureMax: 30 }] }));
+
+    const result = JSON.parse((await Response(request("forecastDaily,forecastHourly"), response(apple))).body);
+    assert.deepEqual(result.forecastHourly.hours.slice(0, 2), apple.forecastHourly.hours.slice(0, 2));
+    assert.equal(result.forecastHourly.hours[2].temperature, 26);
+    assert.equal(result.forecastDaily.days[0].temperatureMax, 30);
+    assert.equal(result.forecastHourly.metadata.providerName, provider.providerName);
+    assert.equal(result.forecastDaily.metadata.providerName, provider.providerName);
+});
