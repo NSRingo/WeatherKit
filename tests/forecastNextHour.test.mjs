@@ -197,7 +197,7 @@ test("freshness follows the last minute, including a valid dry minute", () => {
     const forecast = { minutes: [{ startTime: BASE_TIME, precipitationIntensity: 0 }] };
     assert.equal(ForecastNextHour.hasRemainingMinutes(forecast, BASE_TIME + 59), true);
     assert.equal(ForecastNextHour.hasRemainingMinutes(forecast, BASE_TIME + 60), false);
-    for (const minutes of [undefined, [], [{}], [{ startTime: NaN }], [{ startTime: Infinity }]]) {
+    for (const minutes of [undefined, [], [{}], [{ startTime: Number.NaN }], [{ startTime: Number.POSITIVE_INFINITY }]]) {
         assert.equal(ForecastNextHour.hasRemainingMinutes({ minutes }, BASE_TIME), false);
     }
 });
