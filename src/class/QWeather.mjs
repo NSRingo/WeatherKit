@@ -69,8 +69,13 @@ export default class QWeather {
             null: "NOT_AVAILABLE",
         },
         Units: {
+            // Accept Greek mu (U+03BC) and the micro sign (U+00B5) with either 3 or ³.
             "μg/m3": "MICROGRAMS_PER_CUBIC_METER",
+            "μg/m³": "MICROGRAMS_PER_CUBIC_METER",
+            "µg/m3": "MICROGRAMS_PER_CUBIC_METER",
+            "µg/m³": "MICROGRAMS_PER_CUBIC_METER",
             "mg/m3": "MILLIGRAMS_PER_CUBIC_METER",
+            "mg/m³": "MILLIGRAMS_PER_CUBIC_METER",
             ppb: "PARTS_PER_BILLION",
             ppm: "PARTS_PER_MILLION",
         },
@@ -1216,15 +1221,15 @@ export default class QWeather {
                 const indexObj = subIndexes.find(subIndex => subIndex.code === scaleCode);
                 if (scaleCode && !indexObj) Console.warn("CreatePollutants", `No index for ${pollutantType} was found for required scale`);
 
-                const friendlyUnits = AirQuality.Config.Units.Friendly;
+                const units = this.#Config.Units[unit];
                 const { ugm3, mgm3, ppb, ppm } = AirQuality.Config.Units.WeatherKit;
-                switch (unit) {
-                    case friendlyUnits.MILLIGRAMS_PER_CUBIC_METER:
+                switch (units) {
+                    case mgm3:
                         return { pollutantType, amount: AirQuality.ConvertUnit(value, mgm3, ugm3), units: ugm3, index: scaleCode ? (indexObj?.aqi ?? -1) : undefined };
-                    case friendlyUnits.PARTS_PER_MILLION:
+                    case ppm:
                         return { pollutantType, amount: AirQuality.ConvertUnit(value, ppm, ppb), units: ppb, index: scaleCode ? (indexObj?.aqi ?? -1) : undefined };
                     default:
-                        return { pollutantType, amount: value, units: this.#Config.Units[unit], index: scaleCode ? (indexObj?.aqi ?? -1) : undefined };
+                        return { pollutantType, amount: value, units, index: scaleCode ? (indexObj?.aqi ?? -1) : undefined };
                 }
             });
 

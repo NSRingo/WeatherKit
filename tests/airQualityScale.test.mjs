@@ -124,6 +124,47 @@ test("QWeather derives a valid category when its index level is null", async () 
     assert.equal(airQuality.scale, "EPA_NowCast");
 });
 
+async function qWeatherPollutants(pollutants) {
+    const original = globalThis.$httpClient;
+    const body = JSON.stringify({ indexes: [{ code: "tw-me", aqi: 106, level: "3" }], pollutants });
+    globalThis.$httpClient = { get: (_, callback) => callback(null, { status: 200, headers: {} }, body) };
+    try {
+        return await new QWeather({ country: "TW", language: "zh-Hant", latitude: 25, longitude: 121.5, version: "v3" }, "test-token").CurrentAirQuality();
+    } finally {
+        globalThis.$httpClient = original;
+    }
+}
+
+test("QWeather preserves particulate concentrations for both micro symbols and cubic metre spellings", async () => {
+    const { ugm3 } = AirQuality.Config.Units.WeatherKit;
+    for (const unit of ["μg/m3", "μg/m³", "µg/m3", "µg/m³"]) {
+        const { pollutants } = await qWeatherPollutants([
+            { code: "pm2p5", concentration: { unit, value: 41 } },
+            { code: "pm10", concentration: { unit, value: 51 } },
+        ]);
+        const [pm25, pm10] = pollutants;
+        assert.deepEqual([pm25.amount, pm25.units], [41, ugm3], unit);
+        assert.deepEqual([pm10.amount, pm10.units], [51, ugm3], unit);
+    }
+});
+
+test("QWeather converts both milligram spellings once and preserves gas conversions", async () => {
+    const { ugm3, ppb } = AirQuality.Config.Units.WeatherKit;
+    for (const unit of ["mg/m3", "mg/m³"]) {
+        const result = await qWeatherPollutants([{ code: "co", concentration: { unit, value: 0.5 } }]);
+        assert.equal(result.pollutants[0].units, ugm3, unit);
+        assert.equal(result.pollutants[0].amount, 500, unit);
+        assert.deepEqual(AirQuality.FixPollutantsUnits(result).pollutants, result.pollutants);
+    }
+    const { pollutants } = await qWeatherPollutants([
+        { code: "co", concentration: { unit: "ppm", value: 0.44 } },
+        { code: "o3", concentration: { unit: "ppb", value: 48 } },
+    ]);
+    const [co, ozone] = pollutants;
+    assert.deepEqual([co.amount, co.units], [440, ppb]);
+    assert.deepEqual([ozone.amount, ozone.units], [48, ppb]);
+});
+
 test("QWeather uses the exact historical air endpoint", async () => {
     let historicalAirRequest;
     globalThis.$httpClient = {
